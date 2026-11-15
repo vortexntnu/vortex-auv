@@ -14,7 +14,7 @@ launch_args = [
     ),
     DeclareLaunchArgument(
         name="config",
-        default_value="euroc_mav",
+        default_value="nautilus",
         description="euroc_mav, tum_vi, rpng_aruco...",
     ),
     DeclareLaunchArgument(

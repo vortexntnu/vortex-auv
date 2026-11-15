@@ -83,11 +83,12 @@ fast_threshold: 20 # threshold for fast extraction (warning: lower threshs can b
 grid_x: 5 # extraction sub-grid count for horizontal direction (uniform tracking)
 grid_y: 5 # extraction sub-grid count for vertical direction (uniform tracking)
 min_px_dist: 10 # distance between features (features near each other provide less information)
+fi_max_baseline: 120 # reject triangulated features farther than this many times the camera baseline (default 40, too strict at low speed)
 knn_ratio: 0.70 # descriptor knn threshold for the top two descriptor matches
-track_frequency: 21.0 # frequency we will perform feature tracking at (in frames per second / hertz)
+track_frequency: 5.0 # frequency we will perform feature tracking at (in frames per second / hertz). Clone window = max_clones / this, longer window = more baseline at low speed
 downsample_cameras: false # will downsample image in half if true
 num_opencv_threads: 4 # -1: auto, 0-1: serial, >1: number of threads
-histogram_method: "HISTOGRAM" # NONE, HISTOGRAM, CLAHE
+histogram_method: "NONE" # NONE, HISTOGRAM, CLAHE
 
 # aruco tag tracker (built without aruco support, so this must stay false)
 use_aruco: false
@@ -110,6 +111,8 @@ use_mask: false
 
 # benchmark odometry: VIO output starts at this odom's pose so the two can be compared (empty "" = start at zero)
 benchmark_topic: "/nautilus/odom"
+
+depth_image_topic: "/nautilus/depth_camera/image_depth"
 
 # imu and camera spacial-temporal
 # imu config should also have the correct noise values

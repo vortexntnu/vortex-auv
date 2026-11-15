@@ -24,12 +24,13 @@
 #include "core/VioManager.h"
 #include "core/VioManagerOptions.h"
 
+#include "../include/VortexVioManager.h"
 #include "../include/RosVio.h"
 #include <rclcpp/rclcpp.hpp>
 
 using namespace ov_msckf;
 
-std::shared_ptr<VioManager> sys;
+std::shared_ptr<VortexVioManager> sys;
 std::shared_ptr<RosVio> viz;
 
 // Main function
@@ -62,7 +63,7 @@ int main(int argc, char **argv) {
   VioManagerOptions params;
   params.print_and_load(parser);
   params.use_multi_threading_subs = true;
-  sys = std::make_shared<VioManager>(params);
+  sys = std::make_shared<VortexVioManager>(params);
   viz = std::make_shared<RosVio>(node, sys);
   viz->setup_subscribers(parser);
 

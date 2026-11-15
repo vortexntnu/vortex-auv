@@ -50,23 +50,39 @@ list(APPEND ament_libraries
 
 # Pinned to the exact upstream commit we tested with (master, 2025-11-30).
 # Offline builds: pass -DFETCHCONTENT_SOURCE_DIR_OPEN_VINS=/path/to/open_vins to use a local checkout.
-# The patch adds output hooks to ROS2Visualizer that RosVio overrides.
-# It resets the file first so re-running the patch step is safe.
 include(FetchContent)
 FetchContent_Declare(open_vins
         GIT_REPOSITORY https://github.com/rpng/open_vins.git
         GIT_TAG 69488123ed9362dd44b6f28e7f4680abbff1442b
-        PATCH_COMMAND git checkout -- ov_msckf/src/ros
-              COMMAND git apply ${CMAKE_CURRENT_SOURCE_DIR}/cmake/ros2_visualizer_output_hook.patch
 )
 # Only download the sources; we build the libraries ourselves below
 FetchContent_GetProperties(open_vins)
 if (NOT open_vins_POPULATED)
     FetchContent_Populate(open_vins)
 endif ()
-set(OV_CORE_SRC ${open_vins_SOURCE_DIR}/ov_core/src)
-set(OV_INIT_SRC ${open_vins_SOURCE_DIR}/ov_init/src)
-set(OV_MSCKF_SRC ${open_vins_SOURCE_DIR}/ov_msckf/src)
+
+# Our edited versions of some upstream files live in open_vins_overrides/, at the same paths as upstream
+# (changes are marked with VORTEX). We build from a copy of the upstream sources with those files swapped in,
+# so the fetched sources are never modified. Putting them first on the include path is not enough, since
+# upstream includes neighbouring files by relative path (e.g. FeatureDatabase.cpp does #include "Feature.h").
+set(OV_OVERRIDES_DIR ${CMAKE_CURRENT_SOURCE_DIR}/open_vins_overrides)
+set(OV_SRC_DIR ${CMAKE_CURRENT_BINARY_DIR}/open_vins_src)
+file(GLOB_RECURSE ov_override_files RELATIVE ${OV_OVERRIDES_DIR} CONFIGURE_DEPENDS ${OV_OVERRIDES_DIR}/*)
+set(ov_override_excludes)
+foreach (f ${ov_override_files})
+    string(REPLACE "." "\\." f_regex ${f})
+    list(APPEND ov_override_excludes REGEX "/${f_regex}$" EXCLUDE)
+endforeach ()
+foreach (pkg ov_core ov_init ov_msckf)
+    file(COPY ${open_vins_SOURCE_DIR}/${pkg}/src DESTINATION ${OV_SRC_DIR}/${pkg} ${ov_override_excludes})
+endforeach ()
+foreach (f ${ov_override_files})
+    # COPYONLY only rewrites the file when it changed, and re-runs CMake when the override is edited
+    configure_file(${OV_OVERRIDES_DIR}/${f} ${OV_SRC_DIR}/${f} COPYONLY)
+endforeach ()
+set(OV_CORE_SRC ${OV_SRC_DIR}/ov_core/src)
+set(OV_INIT_SRC ${OV_SRC_DIR}/ov_init/src)
+set(OV_MSCKF_SRC ${OV_SRC_DIR}/ov_msckf/src)
 
 # Aruco tags need opencv contrib, we do not use them (keep use_aruco: false in the config)
 add_definitions(-DENABLE_ARUCO_TAGS=0)
@@ -128,6 +144,7 @@ add_library(ov_msckf_lib SHARED
         ${OV_MSCKF_SRC}/ros/ROS2Visualizer.cpp
         ${OV_MSCKF_SRC}/ros/ROSVisualizerHelper.cpp
         src/RosVio.cpp
+        src/VortexVioManager.cpp
 )
 ament_target_dependencies(ov_msckf_lib ${ament_libraries})
 target_link_libraries(ov_msckf_lib ${thirdparty_libraries})

@@ -1,4 +1,5 @@
 #include "../include/RosVio.h"
+#include <opencv2/core/mat.hpp>
 
 #include "core/VioManager.h"
 #include "state/State.h"
@@ -15,19 +16,41 @@ void RosVio::setup_subscribers(std::shared_ptr<ov_core::YamlParser> parser) {
   ROS2Visualizer::setup_subscribers(parser);
 
   parser->parse_config("benchmark_topic", benchmark_topic_, false);
-  if (benchmark_topic_.empty())
-    return;
-  sub_benchmark_ = _node->create_subscription<nav_msgs::msg::Odometry>(
-      benchmark_topic_, rclcpp::QoS(10), [this](const nav_msgs::msg::Odometry::SharedPtr msg) {
-        const auto &o = msg->pose.pose.orientation;
-        const auto &p = msg->pose.pose.position;
-        std::lock_guard<std::mutex> lck(mtx_);
-        rot_bench_ = Eigen::Quaterniond(o.w, o.x, o.y, o.z).normalized().toRotationMatrix();
-        pos_bench_ << p.x, p.y, p.z;
-        have_bench_ = true;
-      });
-  PRINT_INFO("subscribing to benchmark odometry: %s\n", benchmark_topic_.c_str());
+  if (!benchmark_topic_.empty()) {
+    sub_benchmark_ = _node->create_subscription<nav_msgs::msg::Odometry>(
+        benchmark_topic_, rclcpp::QoS(10), [this](const nav_msgs::msg::Odometry::SharedPtr msg) {
+          const auto &o = msg->pose.pose.orientation;
+          const auto &p = msg->pose.pose.position;
+          std::lock_guard<std::mutex> lck(mtx_);
+          rot_bench_ = Eigen::Quaterniond(o.w, o.x, o.y, o.z).normalized().toRotationMatrix();
+          pos_bench_ << p.x, p.y, p.z;
+          have_bench_ = true;
+        });
+    PRINT_INFO("subscribing to benchmark odometry: %s\n", benchmark_topic_.c_str());
+  }
+
+  parser->parse_config("depth_image_topic", depth_image_topic_, false);
+  if (!depth_image_topic_.empty()) {
+    // ROS can't send a cv::Mat directly: subscribe to an Image and convert it with cv_bridge
+    // Reliable, not SensorDataQoS: best effort drops most multi-MB depth images (any lost fragment discards the image)
+    sub_depth_image_ = _node->create_subscription<sensor_msgs::msg::Image>(
+        depth_image_topic_, rclcpp::QoS(10), [this](const sensor_msgs::msg::Image::SharedPtr msg) {
+          cv_bridge::CvImagePtr cv_ptr;
+          try {
+            // Depth comes as 16UC1 (millimetres) or 32FC1 (metres); store everything as float
+            cv_ptr = cv_bridge::toCvCopy(msg, sensor_msgs::image_encodings::TYPE_32FC1);
+          } catch (const cv_bridge::Exception &e) {
+            PRINT_ERROR(RED "cv_bridge exception: %s\n" RESET, e.what());
+            return;
+          }
+          if (msg->encoding == sensor_msgs::image_encodings::TYPE_16UC1)
+            cv_ptr->image *= 0.001f; // mm -> m
+          vortex_app_->feed_measurement_depth(rclcpp::Time(msg->header.stamp).seconds(), cv_ptr->image);
+        });
+    PRINT_INFO("subscribing to depth image: %s\n", depth_image_topic_.c_str());
+  }
 }
+
 
 bool RosVio::set_offset_if_needed() {
   std::lock_guard<std::mutex> lck(mtx_);

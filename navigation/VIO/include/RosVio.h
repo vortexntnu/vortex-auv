@@ -3,6 +3,7 @@
 
 #include <mutex>
 
+#include "VortexVioManager.h"
 #include "ros/ROS2Visualizer.h"
 
 namespace ov_msckf {
@@ -12,14 +13,15 @@ namespace ov_msckf {
  *
  * out = benchmark_start * (vio_start^-1 * pose)
  * With no `benchmark_topic` in the config, the output simply starts at zero.
- * Uses the output hooks added by cmake/ros2_visualizer_output_hook.patch.
+ * Uses the output hooks added in open_vins_overrides/ov_msckf/src/ros/ROS2Visualizer.h.
+ * Also forwards depth images to VortexVioManager.
  */
 class RosVio : public ROS2Visualizer {
 
 public:
-  using ROS2Visualizer::ROS2Visualizer;
+  RosVio(std::shared_ptr<rclcpp::Node> node, std::shared_ptr<VortexVioManager> app) : ROS2Visualizer(node, app), vortex_app_(app) {}
 
-  /// Upstream subscribers plus the optional benchmark odometry
+  /// Upstream subscribers plus the optional benchmark odometry and depth image
   void setup_subscribers(std::shared_ptr<ov_core::YamlParser> parser);
 
 protected:
@@ -30,9 +32,15 @@ private:
   /// Saves the offset the first time VIO is initialized and the benchmark pose is known
   bool set_offset_if_needed();
 
+  std::shared_ptr<VortexVioManager> vortex_app_;
+
   std::string benchmark_topic_;
   rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr sub_benchmark_;
   std::mutex mtx_;
+
+  /// Depth images are converted to CV_32FC1 (metres) and passed on to VortexVioManager
+  std::string depth_image_topic_;
+  rclcpp::Subscription<sensor_msgs::msg::Image>::SharedPtr sub_depth_image_;
 
   /// Latest benchmark pose
   bool have_bench_ = false;
