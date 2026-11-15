@@ -48,6 +48,12 @@ void RosVio::setup_subscribers(std::shared_ptr<ov_core::YamlParser> parser) {
           vortex_app_->feed_measurement_depth(rclcpp::Time(msg->header.stamp).seconds(), cv_ptr->image);
         });
     PRINT_INFO("subscribing to depth image: %s\n", depth_image_topic_.c_str());
+
+    double depth_mask_max_dist = 0.0;
+    parser->parse_config("depth_mask_max_dist", depth_mask_max_dist, false);
+    vortex_app_->set_depth_mask_max_dist(depth_mask_max_dist);
+    if (depth_mask_max_dist > 0.0)
+      PRINT_INFO("masking out cam0 pixels with no depth or farther than %.2f m\n", depth_mask_max_dist);
   }
 }
 

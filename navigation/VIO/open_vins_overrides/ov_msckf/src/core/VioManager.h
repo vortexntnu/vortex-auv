@@ -113,7 +113,8 @@ public:
   /// Accessor to get the current propagator
   std::shared_ptr<Propagator> get_propagator() { return propagator; }
 
-  /// Get a nice visualization image of what tracks we have
+  /// Get a nice visualization image of what tracks we hav
+   *e
   cv::Mat get_historical_viz_image();
 
   /// Returns 3d SLAM features in the global frame
@@ -146,9 +147,11 @@ protected:
    * If we are having stereo tracking, we should call stereo tracking functions.
    * Otherwise we will try to track on each of the images passed.
    *
+   * VORTEX: virtual so VortexVioManager can add a depth-based tracking mask before the image is tracked.
+   *
    * @param message Contains our timestamp, images, and camera ids
    */
-  void track_image_and_update(const ov_core::CameraData &message);
+  virtual void track_image_and_update(const ov_core::CameraData &message);
 
   /**
    * @brief This will do the propagation and feature updates to the state
