@@ -6,12 +6,22 @@ from geometry_msgs.msg import PoseWithCovarianceStamped, WrenchStamped
 from rclpy.node import Node, Parameter
 from scipy.spatial.transform import Rotation
 from sensor_msgs.msg import JointState, Joy
-from std_msgs.msg import Bool
-from vortex_msgs.msg import OperationMode, ReferenceFilter, ReferenceFilterQuat
-from vortex_msgs.srv import GetOperationMode, SetOperationMode, ToggleKillswitch
+from std_msgs.msg import Bool, Float64
+from vortex_msgs.msg import (
+    OperationMode,
+    ReferenceFilter,
+    ReferenceFilterQuat,
+    VerticalHold,
+)
+from vortex_msgs.srv import (
+    GetOperationMode,
+    SetOperationMode,
+    ToggleKillswitch,
+)
 from vortex_utils.python_utils import PoseData
 from vortex_utils_ros.qos_profiles import (
     reliable_profile,
+    reliable_transient_local_profile,
     sensor_data_profile,
 )
 from vortex_utils_ros.ros_converter import pose_from_ros
@@ -48,6 +58,10 @@ class JoystickInterface(Node):
 
         self._mode = OperationMode.MANUAL
         self._killswitch = True
+
+        # Vertical hold state, as published by the vertical_hold node
+        self._hold_type = VerticalHold.OFF
+        self._hold_setpoint = 0.0
 
         try:
             request = GetOperationMode.Request()
@@ -123,6 +137,15 @@ class JoystickInterface(Node):
                 self.get_parameter(f'services.{param}').value,
             )
 
+        self.declare_parameter('topics.vertical_hold.state', Parameter.Type.STRING)
+        self.declare_parameter('topics.vertical_hold.adjust', Parameter.Type.STRING)
+        self.vertical_hold_state_topic = self.get_parameter(
+            'topics.vertical_hold.state'
+        ).value
+        self.vertical_hold_adjust_topic = self.get_parameter(
+            'topics.vertical_hold.adjust'
+        ).value
+
         self.declare_parameter('orientation_mode', 'euler')
         self.declare_parameter('topics.guidance.dp_rpy', Parameter.Type.STRING)
         self.declare_parameter('topics.guidance.dp_quat', Parameter.Type.STRING)
@@ -188,6 +211,16 @@ class JoystickInterface(Node):
             JointState, self.gripper_servos_topic, qos_profile=best_effort_qos
         )
 
+        self._vertical_hold_subscriber = self.create_subscription(
+            VerticalHold,
+            self.vertical_hold_state_topic,
+            self.vertical_hold_cb,
+            qos_profile=reliable_transient_local_profile(1),
+        )
+        self._vertical_hold_adjust_publisher = self.create_publisher(
+            Float64, self.vertical_hold_adjust_topic, qos_profile=best_effort_qos
+        )
+
     def set_services(self):
         self.operation_mode_client = self.create_client(
             SetOperationMode, self.set_operation_mode_service
@@ -241,6 +274,27 @@ class JoystickInterface(Node):
 
     def killswitch_cb(self, msg: Bool):
         self._killswitch = msg.data
+
+    def vertical_hold_cb(self, msg: VerticalHold):
+        """Track the vertical hold, and keep the reference z on the held depth.
+
+        Keeping the joystick's desired z equal to the held depth means there is
+        no jump in z when the hold is turned off in reference mode.
+        """
+        if msg.hold_type != self._hold_type:
+            self.get_logger().info(f"Vertical hold: {self._hold_name(msg.hold_type)}")
+        self._hold_type = msg.hold_type
+        self._hold_setpoint = msg.setpoint
+        if self._hold_type == VerticalHold.DEPTH:
+            self._desired_state.z = self._hold_setpoint
+
+    @staticmethod
+    def _hold_name(hold_type: int) -> str:
+        return {
+            VerticalHold.OFF: "off",
+            VerticalHold.DEPTH: "depth",
+            VerticalHold.ALTITUDE: "altitude",
+        }.get(hold_type, f"unknown ({hold_type})")
 
     def create_reference_message(self) -> ReferenceFilter:
         """Creates a reference message with the desired state values."""
@@ -314,6 +368,8 @@ class JoystickInterface(Node):
             yaw=self._current_state.yaw,
         )
         self._desired_quat = self._current_quat.copy()
+        if self._hold_type == VerticalHold.DEPTH:
+            self._desired_state.z = self._hold_setpoint
         reference_msg = self._create_reference_msg()
         # Still autonomous mode, but now the reference is being controlled by the joystick
 
@@ -442,23 +498,45 @@ class JoystickInterface(Node):
         using the current joystick inputs scaled by their respective parameters.
         The linear velocities (surge, sway, heave) are transformed from the
         body frame to the world frame using the current orientation.
+
+        With depth hold on, surge and sway are rotated by yaw only, so they
+        cannot change z, and heave moves the held depth instead of the
+        reference z.
         """
         surge_vector = self.surge * self._guidance_surge_gain
         sway_vector = self.sway * self._guidance_sway_gain
         heave_vector = -self.heave * self._guidance_heave_gain
 
-        body_frame_vector = np.array([surge_vector, sway_vector, heave_vector])
+        hold_on = self._hold_type == VerticalHold.DEPTH
 
-        if self._orientation_mode == 'quat':
-            rotation_matrix = Rotation.from_quat(self._desired_quat).as_matrix()
+        if hold_on:
+            if self._orientation_mode == 'quat':
+                yaw = Rotation.from_quat(self._desired_quat).as_euler('ZYX')[0]
+            else:
+                yaw = self._desired_state.yaw
+            rotation_matrix = Rotation.from_euler('z', yaw).as_matrix()
+            body_frame_vector = np.array([surge_vector, sway_vector, 0.0])
         else:
-            rotation_matrix = self._desired_state.as_rotation_matrix()
+            if self._orientation_mode == 'quat':
+                rotation_matrix = Rotation.from_quat(self._desired_quat).as_matrix()
+            else:
+                rotation_matrix = self._desired_state.as_rotation_matrix()
+            body_frame_vector = np.array([surge_vector, sway_vector, heave_vector])
 
         world_frame_vector = rotation_matrix @ body_frame_vector
 
         self._desired_state.x += world_frame_vector[0]
         self._desired_state.y += world_frame_vector[1]
-        self._desired_state.z += world_frame_vector[2]
+
+        if hold_on:
+            # z down is positive, same sign as heave_vector
+            if heave_vector != 0.0:
+                self._vertical_hold_adjust_publisher.publish(
+                    Float64(data=float(heave_vector))
+                )
+            self._desired_state.z = self._hold_setpoint
+        else:
+            self._desired_state.z += world_frame_vector[2]
 
         if self._orientation_mode == 'quat':
             delta = Rotation.from_euler(

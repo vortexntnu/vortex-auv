@@ -140,6 +140,10 @@
         active_controller: "fsm/active_controller"
       dvl_twist: "dvl/twist"
       dvl_altitude: "dvl/altitude"
+      vertical_hold:
+        state: "vertical_hold/state"
+        z_ref: "vertical_hold/z_ref"
+        adjust: "vertical_hold/adjust"
       imu: "imu/data_raw"
       pressure_sensor: "pressure_sensor"
       gripper_servos: "gripper_servos"
@@ -156,6 +160,7 @@
       set_killswitch: "set_killswitch"
       toggle_killswitch: "toggle_killswitch"
       get_operation_mode: "get_operation_mode"
+      set_vertical_hold: "set_vertical_hold"
       waypoint_addition: "waypoint_addition"
       start_mission: "start_mission"
 

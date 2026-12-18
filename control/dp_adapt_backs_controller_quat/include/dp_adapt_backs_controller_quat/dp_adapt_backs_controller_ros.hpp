@@ -8,8 +8,10 @@
 #include <geometry_msgs/msg/wrench_stamped.hpp>
 #include <memory>
 #include <nav_msgs/msg/odometry.hpp>
+#include <optional>
 #include <rclcpp/rclcpp.hpp>
 #include <std_msgs/msg/bool.hpp>
+#include <std_msgs/msg/float64.hpp>
 #include <std_msgs/msg/float64_multi_array.hpp>
 #include <std_msgs/msg/string.hpp>
 #include <string>
@@ -17,6 +19,7 @@
 #include <vortex_msgs/msg/operation_mode.hpp>
 #include <vortex_msgs/msg/reference_filter.hpp>
 #include <vortex_msgs/msg/reference_filter_quat.hpp>
+#include <vortex_msgs/msg/vertical_hold.hpp>
 #include <vortex_msgs/srv/get_operation_mode.hpp>
 #include "dp_adapt_backs_controller_quat/dp_adapt_backs_controller.hpp"
 #include "dp_adapt_backs_controller_quat/typedefs.hpp"
@@ -85,6 +88,15 @@ class DPAdaptBacksControllerNode : public rclcpp::Node {
     void guidance_callback(
         const vortex_msgs::msg::ReferenceFilterQuat::SharedPtr msg);
 
+    /** @brief Subscribe to the vertical hold state and z reference. */
+    void set_vertical_hold_subscribers();
+
+    /**
+     * @brief Desired pose for this control step: pose_d_, with z replaced
+     * by the vertical hold z reference when the hold applies.
+     */
+    vortex::utils::types::Pose desired_pose_with_hold();
+
     rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr killswitch_sub_{};
 
     rclcpp::Subscription<vortex_msgs::msg::OperationMode>::SharedPtr
@@ -98,6 +110,12 @@ class DPAdaptBacksControllerNode : public rclcpp::Node {
 
     rclcpp::Subscription<vortex_msgs::msg::ReferenceFilterQuat>::SharedPtr
         guidance_sub_{};
+
+    rclcpp::Subscription<vortex_msgs::msg::VerticalHold>::SharedPtr
+        vertical_hold_state_sub_{};
+
+    rclcpp::Subscription<std_msgs::msg::Float64>::SharedPtr
+        vertical_hold_z_ref_sub_{};
 
     rclcpp::Publisher<geometry_msgs::msg::WrenchStamped>::SharedPtr tau_pub_{};
 
@@ -117,6 +135,14 @@ class DPAdaptBacksControllerNode : public rclcpp::Node {
 
     vortex::utils::types::Mode operation_mode_{
         vortex::utils::types::Mode::manual};
+
+    bool vertical_hold_active_{false};
+
+    std::optional<double> vertical_hold_z_ref_{};
+
+    rclcpp::Time vertical_hold_z_ref_time_{};
+
+    double vertical_hold_z_ref_timeout_s_{};
 };
 
 }  // namespace vortex::control

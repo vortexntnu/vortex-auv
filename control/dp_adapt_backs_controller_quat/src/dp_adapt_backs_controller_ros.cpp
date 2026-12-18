@@ -93,6 +93,66 @@ void DPAdaptBacksControllerNode::set_subscribers_and_publisher() {
         this->get_parameter("topics.wrench_input").as_string();
     tau_pub_ = this->create_publisher<geometry_msgs::msg::WrenchStamped>(
         control_topic, qos_sensor_data);
+
+    set_vertical_hold_subscribers();
+}
+
+void DPAdaptBacksControllerNode::set_vertical_hold_subscribers() {
+    vertical_hold_z_ref_timeout_s_ =
+        this->declare_parameter<double>("vertical_hold_z_ref_timeout_s", 0.5);
+    const auto state_topic =
+        this->declare_parameter<std::string>("topics.vertical_hold.state");
+    const auto z_ref_topic =
+        this->declare_parameter<std::string>("topics.vertical_hold.z_ref");
+
+    vertical_hold_state_sub_ =
+        this->create_subscription<vortex_msgs::msg::VerticalHold>(
+            state_topic,
+            vortex::utils::qos_profiles::reliable_transient_local_profile(1),
+            [this](const vortex_msgs::msg::VerticalHold::SharedPtr msg) {
+                vertical_hold_active_ =
+                    msg->hold_type != vortex_msgs::msg::VerticalHold::OFF;
+                if (!vertical_hold_active_) {
+                    vertical_hold_z_ref_.reset();
+                }
+                spdlog::info("Vertical hold: {}",
+                             vertical_hold_active_ ? "on" : "off");
+            });
+
+    vertical_hold_z_ref_sub_ =
+        this->create_subscription<std_msgs::msg::Float64>(
+            z_ref_topic, vortex::utils::qos_profiles::reliable_profile(1),
+            [this](const std_msgs::msg::Float64::SharedPtr msg) {
+                vertical_hold_z_ref_ = msg->data;
+                vertical_hold_z_ref_time_ = this->now();
+            });
+}
+
+vortex::utils::types::Pose
+DPAdaptBacksControllerNode::desired_pose_with_hold() {
+    vortex::utils::types::Pose pose_d = pose_d_;
+
+    // Step 1 of the vertical hold work: only applied in reference mode.
+    // Autonomous needs the reference filter to ignore z for convergence, and
+    // manual needs the controller to only take over the vertical force.
+    if (!vertical_hold_active_ ||
+        operation_mode_ != vortex::utils::types::Mode::reference ||
+        !vertical_hold_z_ref_) {
+        return pose_d;
+    }
+
+    if ((this->now() - vertical_hold_z_ref_time_).seconds() >
+        vertical_hold_z_ref_timeout_s_) {
+        // Keep holding the last z reference rather than jumping back to the
+        // guidance z.
+        RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 2000,
+                             "Vertical hold z_ref is stale, holding the last "
+                             "value %.3f",
+                             *vertical_hold_z_ref_);
+    }
+
+    pose_d.z = *vertical_hold_z_ref_;
+    return pose_d;
 }
 
 void DPAdaptBacksControllerNode::initialize_operation_mode() {
@@ -282,8 +342,8 @@ void DPAdaptBacksControllerNode::publish_tau() {
         return;
     }
 
-    Eigen::Vector6d tau =
-        dp_adapt_backs_controller_->calculate_tau(pose_, pose_d_, twist_);
+    Eigen::Vector6d tau = dp_adapt_backs_controller_->calculate_tau(
+        pose_, desired_pose_with_hold(), twist_);
 
     geometry_msgs::msg::WrenchStamped tau_msg;
     tau_msg.header.stamp = this->now();

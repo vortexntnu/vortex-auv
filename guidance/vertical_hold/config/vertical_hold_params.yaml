@@ -1,0 +1,5 @@
+/**:
+  ros__parameters:
+    max_adjust_step: 0.05  # [m] largest setpoint change from one adjust message
+    pose_timeout_s: 0.5    # [s] a pose older than this cannot be captured
+    publish_rate_ms: 20    # [ms] z_ref publish period while the hold is on

@@ -118,6 +118,10 @@
         dp_quat: "guidance/dp_quat"
       dvl_twist: "dvl/twist"
       dvl_altitude: "dvl/altitude"
+      vertical_hold:
+        state: "vertical_hold/state"
+        z_ref: "vertical_hold/z_ref"
+        adjust: "vertical_hold/adjust"
       imu: "imu/data_raw"
       sonar_info: "fls/sonar_info"
       pressure_sensor: "pressure_sensor"
@@ -136,5 +140,6 @@
       set_killswitch: "set_killswitch"
       toggle_killswitch: "toggle_killswitch"
       get_operation_mode: "get_operation_mode"
+      set_vertical_hold: "set_vertical_hold"
       waypoint_addition: "waypoint_addition"
       start_mission: "start_mission"

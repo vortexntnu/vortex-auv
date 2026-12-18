@@ -31,6 +31,12 @@ def launch_setup(context, *args, **kwargs):
         f"{drone}.yaml",
     )
 
+    vertical_hold_config = os.path.join(
+        get_package_share_directory("vertical_hold"),
+        "config",
+        "vertical_hold_params.yaml",
+    )
+
     adapt_params = os.path.join(
         get_package_share_directory("dp_adapt_backs_controller_quat"),
         "config",
@@ -49,6 +55,14 @@ def launch_setup(context, *args, **kwargs):
                 name="reference_filter_node",
                 namespace=namespace,
                 parameters=[filter_config, drone_params],
+                extra_arguments=[{"use_intra_process_comms": True}],
+            ),
+            ComposableNode(
+                package="vertical_hold",
+                plugin="vortex::guidance::VerticalHoldNode",
+                name="vertical_hold_node",
+                namespace=namespace,
+                parameters=[vertical_hold_config, drone_params],
                 extra_arguments=[{"use_intra_process_comms": True}],
             ),
             ComposableNode(
