@@ -22,6 +22,14 @@ def launch_setup(context, *args, **kwargs):
     """Set up the topside nodes with drone-specific namespace."""
     drone, namespace = resolve_drone_and_namespace(context)
     orientation_mode = LaunchConfiguration("orientation_mode").perform(context)
+    controller = LaunchConfiguration("controller").perform(context)
+
+    if controller == "flightstick":
+        interface_package = "flightstick_interface_auv"
+        joy_deadzone = 0.0
+    else:
+        interface_package = "joystick_interface_auv"
+        joy_deadzone = 0.15
 
     joy_node = Node(
         package="joy",
@@ -30,7 +38,7 @@ def launch_setup(context, *args, **kwargs):
         namespace=namespace,
         output="screen",
         parameters=[
-            {"deadzone": 0.15},
+            {"deadzone": joy_deadzone},
             {"autorepeat_rate": 100.0},
         ],
     )
@@ -38,9 +46,9 @@ def launch_setup(context, *args, **kwargs):
     joystick_interface_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             os.path.join(
-                get_package_share_directory("joystick_interface_auv"),
+                get_package_share_directory(interface_package),
                 "launch",
-                "joystick_interface_auv.launch.py",
+                f"{interface_package}.launch.py",
             )
         ),
         launch_arguments={
@@ -78,6 +86,12 @@ def generate_launch_description() -> LaunchDescription:
                 default_value="euler",
                 description="Reference orientation representation: 'euler' (ReferenceFilter) or 'quat' (ReferenceFilterQuat)",
                 choices=["euler", "quat"],
+            ),
+            DeclareLaunchArgument(
+                "controller",
+                default_value="xbox",
+                description="Topside controller: 'xbox' (joystick_interface_auv) or 'flightstick' (flightstick_interface_auv, Logitech Extreme 3D Pro)",
+                choices=["xbox", "flightstick"],
             ),
             OpaqueFunction(function=launch_setup),
         ]
