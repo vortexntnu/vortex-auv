@@ -24,28 +24,21 @@ from flightstick_interface_auv.flightstick_utils import (
 )
 
 start_message = r"""
-+----------------------------------------------------+
-|  Flightstick Interface                             |
-|  Logitech Extreme 3D Pro  ->  6 DOF AUV control    |
-+----------------------------------------------------+
+  _____ _ _       _     _       _   _      _      ___       _             __
+ |  ___| (_) __ _| |__ | |_ ___| |_(_) ___| | __ |_ _|_ __ | |_ ___ _ __ / _| __ _  ___ ___
+ | |_  | | |/ _` | '_ \| __/ __| __| |/ __| |/ /  | || '_ \| __/ _ \ '__| |_ / _` |/ __/ _ \
+ |  _| | | | (_| | | | | |_\__ \ |_| | (__|   <   | || | | | ||  __/ |  |  _| (_| | (_|  __/
+ |_|   |_|_|\__, |_| |_|\__|___/\__|_|\___|_|\_\ |___|_| |_|\__\___|_|  |_|  \__,_|\___\___|
+            |___/
 """
 
 
 class FlightstickInterface(Node):
-    """Manual and reference control of the AUV from a Logitech Extreme 3D Pro.
-
-    Mirrors joystick_interface_auv, but for a flight stick instead of an Xbox
-    pad. The stick has 4 analog axes against the pad's 6, so heave and roll
-    move onto buttons and pitch onto the hat switch. Surge, sway and yaw stay
-    proportional.
-    """
-
     def __init__(self):
         super().__init__('flightstick_interface_auv')
 
         self.get_parameters()
         self.init_movement()
-        self.init_auxiliary_state()
         self.set_publishers_and_subscribers()
         self.set_services()
 
@@ -68,6 +61,7 @@ class FlightstickInterface(Node):
         self._joystick_axes_map = LogitechExtreme3DPro.joystick_axes_map
         self._joystick_buttons_map = LogitechExtreme3DPro.joystick_buttons_map
         self._last_button_press_time = 0
+        self._previous_action_buttons = (0, 0, 0, 0)
         self._warned_wrong_device = False
 
         self.get_logger().info(start_message)
@@ -91,7 +85,6 @@ class FlightstickInterface(Node):
             'guidance_pitch_gain',
             'guidance_yaw_gain',
             'debounce_duration',
-            'light_change_threshold',
             'deadzone_stick_x',
             'deadzone_stick_y',
             'deadzone_twist',
@@ -155,20 +148,6 @@ class FlightstickInterface(Node):
         self.roll = 0.0
         self.pitch = 0.0
         self.yaw = 0.0
-
-    def init_auxiliary_state(self):
-        """State for the stubbed torpedo and light channels.
-
-        Neither has a driver or a topic in vortex-auv yet, so these are
-        logged rather than published. See the README for what needs to
-        exist before they can be wired up for real.
-        """
-        self._torpedo_loaded = False
-        self._prev_trigger = 0
-        self._prev_thumb = 0
-        self._light_level = None
-        self._altitude_hold = False
-        self._hold_depth = 0.0
 
     def set_publishers_and_subscribers(self):
         best_effort_qos = sensor_data_profile(1)
@@ -241,13 +220,11 @@ class FlightstickInterface(Node):
         """
         try:
             response = future.result()
-            self._mode = response.current_operation_mode
-            # The killswitch always starts engaged, whatever the manager
-            # reports. The AUV must not be drivable until button 12 is
-            # pressed deliberately.
-            self._killswitch = True
+            self._mode = response.current_operation_mode.operation_mode
+            self._killswitch = response.killswitch_status
             self.get_logger().info(
-                f"Initial operation mode: {self._mode} | Killswitch forced on at startup"
+                f"Initial operation mode: {modes.get(self._mode, self._mode)} | "
+                f"Initial killswitch status: {'on' if self._killswitch else 'off'}"
             )
         except Exception as e:
             self.get_logger().error(f"Service call failed: {e}")
@@ -383,13 +360,13 @@ class FlightstickInterface(Node):
             self._warned_wrong_device = True
 
     def populate_buttons_dictionary(self, msg: Joy) -> dict:
-        """Populates a dictionary with button JoyStates from the joystick message.
+        """Populates a dictionary with button states from the joystick message.
 
         Args:
             msg: A ROS message containing the joy input data.
 
         Returns:
-            A dictionary with button names as keys and their JoyStates as values.
+            A dictionary with button names as keys and their states as values.
         """
         buttons = {}
         for i, button_name in enumerate(self._joystick_buttons_map):
@@ -420,21 +397,7 @@ class FlightstickInterface(Node):
 
     @staticmethod
     def apply_deadzone(value: float, deadzone: float) -> float:
-        """Zeroes an axis inside the deadzone and rescales the rest to full travel.
-
-        joy_node's own deadzone is a single global parameter applied to every
-        analog axis, which is too blunt here: the twist axis rests off-centre
-        and needs a generous deadzone, while the throttle lever driving the
-        lights needs none at all. So run joy_node with deadzone 0.0 and
-        deadzone each axis here instead.
-
-        Args:
-            value: Raw axis value in [-1.0, 1.0].
-            deadzone: Half-width of the dead band, in the same units.
-
-        Returns:
-            The deadzoned value, still spanning the full [-1.0, 1.0] range.
-        """
+        """Zeroes the axis inside the deadzone and rescales the rest to [-1, 1]."""
         if deadzone <= 0.0:
             return value
         if abs(value) < deadzone:
@@ -442,12 +405,7 @@ class FlightstickInterface(Node):
         return (value - math.copysign(deadzone, value)) / (1.0 - deadzone)
 
     def calculate_movement(self, axes: dict, buttons: dict):
-        """Calculates the 6 DOF movement vector based on flight stick input.
-
-        Surge, sway and yaw come from the three analog stick axes, each with
-        its own deadzone. Heave and roll come from button pairs and pitch from
-        the hat, so those three are bang-bang: full gain or nothing.
-        """
+        """Calculates the 6 DOF movement vector based on flight stick input."""
         heave_down = buttons.get("button_3", 0)
         heave_up = buttons.get("button_4", 0)
         roll_left = buttons.get("button_5", 0)
@@ -467,91 +425,14 @@ class FlightstickInterface(Node):
         self.sway = -stick_x * self._joystick_sway_gain
         self.heave = (heave_up - heave_down) * self._joystick_heave_gain
         self.roll = (roll_right - roll_left) * self._joystick_roll_gain
-        # The hat is digital and bypasses joy_node's deadzone entirely.
         self.pitch = -axes.get("hat_vertical", 0.0) * self._joystick_pitch_gain
         self.yaw = -twist * self._joystick_yaw_gain
-
-        if self._altitude_hold:
-            # Depth is owned by the hold while it is active, so ignore the
-            # heave buttons rather than fighting the held setpoint.
-            self.heave = 0.0
 
     def handle_killswitch_button(self) -> None:
         """Handles the software killswitch button press."""
         request = ToggleKillswitch.Request()
         future = self.toggle_killswitch_client.call_async(request)
         future.add_done_callback(self.operation_mode_response_callback)
-
-    def handle_altitude_hold(self) -> None:
-        """Toggles altitude hold, latching the current depth on the way on.
-
-        There is no HOLD_ALTITUDE value in vortex_msgs/OperationMode, so this
-        is local to the node rather than a fourth operation mode: it pins the
-        z component of the reference and ignores the heave buttons while
-        active. It only has an effect in reference mode, where a depth
-        setpoint exists to hold.
-        """
-        self._altitude_hold = not self._altitude_hold
-
-        if self._altitude_hold:
-            self._hold_depth = self._current_state.z
-            self.get_logger().info(f"Altitude hold ON at z = {self._hold_depth:.2f} m")
-            if self._mode != OperationMode.REFERENCE:
-                self.get_logger().warning(
-                    "Altitude hold only holds depth in reference mode; "
-                    "in manual mode it just zeroes the heave buttons."
-                )
-        else:
-            self.get_logger().info("Altitude hold OFF")
-
-    def handle_torpedo(self, buttons: dict) -> None:
-        """Stub for the torpedo channel -- logs intent, publishes nothing.
-
-        vortex-auv has no torpedo topic, message or driver; the only trace of
-        one is a raw `torpedo.gpio_pin` in beluga.yaml. Both actions fire on
-        the rising edge so that holding a button does not repeat.
-        """
-        trigger = buttons.get("trigger", 0)
-        thumb = buttons.get("thumb", 0)
-
-        if thumb and not self._prev_thumb:
-            self._torpedo_loaded = not self._torpedo_loaded
-            state = "LOADED" if self._torpedo_loaded else "UNLOADED"
-            self.get_logger().info(f"[stub] Torpedo {state}")
-
-        if trigger and not self._prev_trigger:
-            if self._torpedo_loaded:
-                self.get_logger().info("[stub] Torpedo LAUNCH")
-                self._torpedo_loaded = False
-            else:
-                self.get_logger().warning(
-                    "[stub] Torpedo launch requested but nothing is loaded"
-                )
-
-        self._prev_trigger = trigger
-        self._prev_thumb = thumb
-
-    def handle_lights(self, axes: dict) -> None:
-        """Stub for the light dimmer -- logs intent, publishes nothing.
-
-        The throttle lever is absolute and does not self-centre, which suits a
-        dimmer. It reads -1.0 at the bottom of its travel and +1.0 at the top,
-        so brightness is the axis mapped onto 0..1.
-
-        Note that joy_node's deadzone is a single global parameter applied to
-        every analog axis. Any non-zero deadzone puts a flat spot in the middle
-        of the lever's travel where brightness stops responding, so run
-        joy_node with deadzone 0.0 and deadzone the stick axes downstream.
-        """
-        level = (axes.get("throttle_lever", -1.0) + 1.0) / 2.0
-        level = min(max(level, 0.0), 1.0)
-
-        if (
-            self._light_level is None
-            or abs(level - self._light_level) >= self._light_change_threshold
-        ):
-            self._light_level = level
-            self.get_logger().info(f"[stub] Lights {level * 100:.0f}%")
 
     def update_reference(self):
         """Updates the current pose of the AUV based on joystick inputs.
@@ -576,10 +457,7 @@ class FlightstickInterface(Node):
 
         self._desired_state.x += world_frame_vector[0]
         self._desired_state.y += world_frame_vector[1]
-        if self._altitude_hold:
-            self._desired_state.z = self._hold_depth
-        else:
-            self._desired_state.z += world_frame_vector[2]
+        self._desired_state.z += world_frame_vector[2]
 
         if self._orientation_mode == 'quat':
             delta = Rotation.from_euler(
@@ -602,8 +480,8 @@ class FlightstickInterface(Node):
         """Callback function that processes joy messages and converts them into wrench messages.
 
         This function sends wrench messages to the thrust allocation node. It handles
-        the software killswitch and control mode buttons and transitions between different
-        JoyStates of operation.
+        the software killswitch and control mode buttons and transitions between
+        operation modes.
 
         Args:
             msg: A ROS message containing the joy input data.
@@ -616,27 +494,39 @@ class FlightstickInterface(Node):
         # Timetaking in precise nanoseconds to prevent double triggers on second transitions.
         current_time = self.get_clock().now().nanoseconds / 1e9
 
-        altitude_hold_button = buttons.get("button_8", 0)
         autonomous_mode_button = buttons.get("button_9", 0)
         reference_mode_button = buttons.get("button_10", 0)
         manual_mode_button = buttons.get("button_11", 0)
         software_killswitch_button = buttons.get("button_12", 0)
 
         self.calculate_movement(axes, buttons)
-        self.handle_torpedo(buttons)
-        self.handle_lights(axes)
+
+        # only react to the press, so a held button triggers once
+        action_buttons = (
+            autonomous_mode_button,
+            reference_mode_button,
+            manual_mode_button,
+            software_killswitch_button,
+        )
+        (
+            autonomous_mode_button,
+            reference_mode_button,
+            manual_mode_button,
+            software_killswitch_button,
+        ) = [
+            bool(now) and not bool(before)
+            for now, before in zip(action_buttons, self._previous_action_buttons)
+        ]
+        self._previous_action_buttons = action_buttons
 
         if current_time - self._last_button_press_time < self._debounce_duration:
-            altitude_hold_button = False
             autonomous_mode_button = False
             reference_mode_button = False
             manual_mode_button = False
             software_killswitch_button = False
 
-        # Check if any button is pressed
         if any(
             [
-                altitude_hold_button,
                 autonomous_mode_button,
                 reference_mode_button,
                 manual_mode_button,
@@ -647,8 +537,6 @@ class FlightstickInterface(Node):
 
         if software_killswitch_button:
             self.handle_killswitch_button()
-        elif altitude_hold_button:
-            self.handle_altitude_hold()
         elif autonomous_mode_button:
             self.transition_to_autonomous_mode()
         elif reference_mode_button:

@@ -12,7 +12,15 @@
   <depend>rclpy</depend>
   <depend>sensor_msgs</depend>
   <depend>geometry_msgs</depend>
+  <depend>std_msgs</depend>
   <depend>joy</depend>
+  <depend>vortex_msgs</depend>
+  <depend>vortex_utils</depend>
+  <depend>vortex_utils_ros</depend>
+  <depend>python3-numpy</depend>
+  <depend>python3-scipy</depend>
+
+  <exec_depend>auv_setup</exec_depend>
 
   <export>
     <build_type>ament_cmake</build_type>

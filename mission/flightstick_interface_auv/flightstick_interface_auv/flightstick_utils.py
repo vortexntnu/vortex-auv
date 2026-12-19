@@ -1,13 +1,5 @@
 from vortex_msgs.msg import OperationMode
 
-
-class JoyStates:
-    MANUAL_MODE = "manual"
-    AUTONOMOUS_MODE = "autonomous"
-    KILLSWITCH = "killswitch"
-    REFERENCE_MODE = "reference"
-
-
 modes = {
     OperationMode.AUTONOMOUS: "Autonomous",
     OperationMode.MANUAL: "Manual",
@@ -16,16 +8,6 @@ modes = {
 
 
 class LogitechExtreme3DPro:
-    """Axis and button layout of the Logitech Extreme 3D Pro flight stick.
-
-    The stick reports 6 axes and 12 buttons. joy_node negates every analog
-    axis to reach the ROS convention, so forward, left and up all read
-    positive. The hat is a digital 8-way switch: axes 4 and 5 only ever hold
-    -1.0, 0.0 or +1.0, and joy_node deliberately skips the deadzone for them.
-
-    Button names match the numbers moulded into the stick itself.
-    """
-
     joystick_buttons_map = [
         "trigger",
         "thumb",
