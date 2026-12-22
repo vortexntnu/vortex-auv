@@ -1,0 +1,11 @@
+# Long legs and everything twice: two slaloms of different size, two panels,
+# and a ring in the middle that has to be gone around on the way.
+pool_depth: 3.2
+roles: [bow, stern]
+elements:
+  - {kind: opening, name: hatch, at: [5, -2], yaw_deg: 20, widths: [1.6, 1.6], labels: [stern, bow], top: 1.0}
+  - {kind: rows, name: ribs, at: [11, 1], yaw_deg: 30, rows: 3, gap: 1.6, spacing: 2.2, turn_deg: 15}
+  - {kind: board, name: hull_a, at: [19, 9], yaw_deg: 45, depth: 1.4, holes: [[-0.2, 0.2, 0.10], [0.2, -0.2, 0.08]]}
+  - {kind: targets, name: holds, at: [12, 14], yaw_deg: 150, labels: [bow, stern, stern, bow]}
+  - {kind: zone, name: bell, at: [7, 9], radius: 1.2, images: [bow_1, stern_1]}
+  - {kind: rows, name: masts, at: [0, 13], yaw_deg: 200, rows: 4, gap: 1.4, spacing: 1.8, turn_deg: 12}

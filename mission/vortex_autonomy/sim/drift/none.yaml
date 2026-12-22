@@ -1,0 +1,12 @@
+# drift_injector: no drift at all, the true odometry.
+drift_injector:
+  ros__parameters:
+    drift_yaw_deg_per_m: 0.0
+    gyro_bias_deg_per_h: 0.0
+    earth_rate_deg_per_h: 0.0
+    gyro_gm_std_deg_per_h: 0.0
+    gyro_arw_deg_per_sqrt_h: 0.0
+    scale_error: 0.0
+    dvl_misalignment_deg: 0.0
+    dvl_pos_rw_m_per_sqrt_s: 0.0
+    noise: false

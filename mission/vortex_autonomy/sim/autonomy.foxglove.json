@@ -1,0 +1,91 @@
+{
+ "configById": {
+  "3D!scene": {
+   "followMode": "follow-position",
+   "followTf": "nautilus/base_link",
+   "scene": {
+    "transforms": {
+     "showLabel": false,
+     "axisScale": 0.6
+    }
+   },
+   "cameraState": {
+    "distance": 14,
+    "perspective": true,
+    "phi": 50,
+    "thetaOffset": 0,
+    "targetOffset": [
+     0,
+     0,
+     0
+    ]
+   },
+   "topics": {
+    "/nautilus/autonomy/markers": {
+     "visible": true
+    },
+    "/nautilus/odom": {
+     "visible": true
+    },
+    "/nautilus/reference_pose": {
+     "visible": true
+    }
+   }
+  },
+  "Image!front": {
+   "imageMode": {
+    "imageTopic": "/nautilus/front_camera/image_color"
+   }
+  },
+  "Image!down": {
+   "imageMode": {
+    "imageTopic": "/nautilus/down_camera/image_color"
+   }
+  },
+  "RosOut!log": {
+   "searchTerms": [],
+   "minLogLevel": 2
+  },
+  "Plot!depth": {
+   "title": "Depth: reference and vehicle",
+   "paths": [
+    {
+     "value": "/nautilus/guidance/dp_quat.z",
+     "enabled": true,
+     "label": "reference"
+    },
+    {
+     "value": "/nautilus/odom.pose.pose.position.z",
+     "enabled": true,
+     "label": "vehicle"
+    }
+   ],
+   "followingViewWidth": 60
+  }
+ },
+ "globalVariables": {},
+ "userNodes": {},
+ "playbackConfig": {
+  "speed": 1
+ },
+ "layout": {
+  "direction": "row",
+  "splitPercentage": 62,
+  "first": {
+   "direction": "column",
+   "splitPercentage": 72,
+   "first": "3D!scene",
+   "second": "Plot!depth"
+  },
+  "second": {
+   "direction": "column",
+   "splitPercentage": 66,
+   "first": {
+    "direction": "column",
+    "first": "Image!front",
+    "second": "Image!down"
+   },
+   "second": "RosOut!log"
+  }
+ }
+}

@@ -1,0 +1,16 @@
+# drift_injector: a STIM300 + Nortek DVL estimator that works but is not perfectly
+# tuned. Earth rate assumed compensated by the filter.
+drift_injector:
+  ros__parameters:
+    drift_yaw_deg_per_m: 0.0
+    gyro_bias_deg_per_h: 5.0         # bias left after the filter's estimate
+    earth_rate_deg_per_h: 0.0        # the filter compensates Earth rotation
+    gyro_gm_std_deg_per_h: 0.5       # bias instability
+    gyro_gm_tau_s: 600.0
+    gyro_arw_deg_per_sqrt_h: 0.15    # angle random walk
+    scale_error: 0.002               # DVL scale 0.2 % (Nortek: about 0.1 %, some margin)
+    dvl_misalignment_deg: 1.0        # DVL-IMU mounting yaw, roughly measured
+    dvl_pos_rw_m_per_sqrt_s: 0.003   # white DVL velocity noise (~0.8 cm/s a ping, averaged at ~8 Hz)
+    dvl_bias_gm_std_m_per_s: 0.001   # slowly wandering velocity bias (bottom lock, altitude, floor)
+    dvl_bias_gm_tau_s: 60.0
+    noise: true

@@ -1,0 +1,5 @@
+out/
+__pycache__/
+# written by new_course.py and sway.py
+courses/n_*/
+courses/*s/

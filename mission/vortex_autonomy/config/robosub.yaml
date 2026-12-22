@@ -1,0 +1,156 @@
+# RoboSub mission config: what the vehicle can do, what the props are, and
+# the mission as an ordered list of tasks made from templates (tasks.py).
+# Distances in metres, depth positive down (NED).
+
+vehicle:
+  speed: 0.3                 # [m/s] cruise, for time estimates
+  stuck_s: 20.0              # a move that gets no closer for this long has failed
+  pos_tol: 0.25
+  yaw_tol: 0.15
+  size: [0.90, 0.725, 0.50]  # [m] length, width, height of nautilus
+  clearance: 0.12            # [m] extra space kept around props
+  min_depth: 0.4             # never closer to the surface than this, except "surface"
+  max_depth: 3.5
+  cameras:
+    front: {hfov_deg: 90, vfov_deg: 65, offset: [0.375, 0.0, -0.038]}
+    down: {hfov_deg: 70, vfov_deg: 55, view_altitude: 1.6, offset: [0.298, -0.158, 0.161]}
+  tools:                     # offset of each tool in the body frame (x fwd, y right, z down)
+    torpedo: {offset: [0.533, 0.028, 0.116], line_up: [-0.5, 0.0, 0.0], radius: 0.02,
+              sink: 0.06}      # sinks sink * distance^2 on its way [m]: 1.5 cm in 0.5 m, measure it in the pool
+    dropper: {offset: [0.0, 0.0, 0.20], line_up: [0.0, 0.0, -0.3]}
+
+world:
+  min_hits: 3                # matches before an object is trusted
+  tentative_timeout_s: 3.0   # untrusted objects without a match for this long are dropped
+  process_noise_m2_per_s: 0.0004
+  measure_std_m: 0.12        # Measure waits until the estimate is this good
+  # course map error: each area off by map_sigma_m on its own, the whole map
+  # shifted by map_start_sigma_m (start pose) and turned by map_rot_sigma_deg
+  map_sigma_m: 1.0
+  map_start_sigma_m: 0.5
+  map_rot_sigma_deg: 5.0
+  # map_gate: ignore objects further than area radius + 3 map_sigma_m from
+  # where the map puts their area (props of a neighbouring course)
+  map_gate: true
+
+search:
+  no_map_ahead_m: 4.0
+  front_extra_m: 1.0
+  sweep_deg: [-45, 45, -90, 90]
+  circle_deg: [-60, 60, -120, 120, 180]
+  down_spacing_m: 1.5
+  down_points: 9
+
+moves:
+  motion: waypoints          # path: a smooth path straight to the controller, needs velocity_feedforward (sim only so far)
+  line_up_m: 1.5             # stand this far in front of a plane before crossing it
+  pass_after_m: 1.2
+  run_out_m: 0.6             # aim this much further on, so it keeps its speed into the next move
+  aim_look_s: 2.5            # stand still and look this long, then the target is locked
+  aim_miss_m: 0.01           # act when the tool would hit this close to it, slowly opening
+                             # up to what the target has room for (its radius less the tool's)
+  aim_max_s: 20.0            # not there by now: back off and line up again
+
+# Perception classes: LandmarkType / LandmarkSubtype -> name used by the mission.
+# camera: which camera sees it (front/down); max_count: how many exist;
+# obstacle_radius: moves keep clear of it (route.py); obstacle_points: the
+# solid parts are at these offsets in the object's frame (x along its normal,
+# y to the side) instead of at the object, e.g. the posts beside a gate opening.
+# min_separation: two objects of the class are never closer than this.
+# group: classes that are one kind of object with different labels share
+# objects; the label is a majority vote (vote: weight of one detection).
+classes:
+  gate_search_rescue: {type: 6, subtype: [1], group: gate, min_separation: 0.6, camera: front, max_count: 1, view_distance: 3.0,
+                       obstacle_radius: 0.05, obstacle_points: [[0, -0.75], [0, 0.75]]}
+  gate_survey_repair: {type: 6, subtype: [2], group: gate, min_separation: 0.6, camera: front, max_count: 1, view_distance: 3.0,
+                       obstacle_radius: 0.05, obstacle_points: [[0, -0.75], [0, 0.75]]}
+  pole_red:   {type: 7, subtype: [2], group: pole, obstacle_radius: 0.03, camera: front, max_count: 3, min_separation: 1.2, view_distance: 2.5}
+  pole_white: {type: 7, subtype: [1], group: pole, obstacle_radius: 0.03, camera: front, max_count: 6, min_separation: 0.6, view_distance: 2.5}
+  torpedo_board: {type: 8, subtype: [1], obstacle_radius: 0.35, camera: front, max_count: 1, view_distance: 2.5}
+  torpedo_large: {type: 8, subtype: [2, 3], group: opening, min_separation: 0.15, camera: front, max_count: 1, view_distance: 1.3, radius: 0.067}
+  torpedo_small: {type: 8, subtype: [4, 5], group: opening, min_separation: 0.15, camera: front, max_count: 1, view_distance: 1.3, radius: 0.053}
+  bin_search_rescue: {type: 9, subtype: [1], group: bin, camera: down, max_count: 2, min_separation: 0.4}
+  bin_survey_repair: {type: 9, subtype: [2], group: bin, camera: down, max_count: 2, min_separation: 0.4}
+  bin_unknown: {type: 9, subtype: [3], group: bin, vote: 0.1, camera: down, max_count: 4, min_separation: 0.4}
+  path: {type: 10, subtype: [1], camera: down, max_count: 2, min_separation: 2.0}
+  octagon: {type: 12, subtype: [1], camera: front, max_count: 1, view_distance: 3.0}
+  octagon_survey_repair_two: {type: 12, subtype: [2], camera: front, max_count: 1}
+  octagon_search_rescue_two: {type: 12, subtype: [3], camera: front, max_count: 1}
+  octagon_search_rescue_one: {type: 12, subtype: [4], camera: front, max_count: 1}
+  octagon_survey_repair_one: {type: 12, subtype: [5], camera: front, max_count: 1}
+  pinger_deploy: {type: 13, subtype: [1], camera: front, max_count: 1}
+  pinger_restore: {type: 13, subtype: [2], camera: front, max_count: 1}
+
+# Areas tie a course-map entry to the classes that belong to it. The map
+# point of an area is the centre of all its objects; count = how many
+# objects that is (the map is only fitted to an area once all are seen).
+# radius: how far the area's objects reach from its centre.
+areas:
+  gate: {classes: [gate_search_rescue, gate_survey_repair], count: 2, radius: 1.5}
+  slalom: {classes: [pole_red], count: 3, radius: 4.0}
+  bins: {classes: [bin_search_rescue, bin_survey_repair, bin_unknown], count: 4, radius: 1.0}
+  torpedo: {classes: [torpedo_board, torpedo_large, torpedo_small, pinger_deploy], radius: 0.5}
+  octagon: {classes: [octagon, pinger_restore], radius: 1.5}
+
+mission:
+  role: search_rescue        # or survey_repair
+  default_divider_side: right
+  time_limit_s: 900
+  reserve_s: 90              # kept for the final tasks
+  start_depth: 1.0
+  tasks:
+    - name: gate
+      template: pass_through
+      area: gate
+      prefer: ["gate_{role}"]
+      classes: [gate_search_rescue, gate_survey_repair]
+      width: 1.5             # [m] of one opening
+      depth: 1.0
+      budget_s: 150
+      attempts: 2
+    - name: slalom
+      template: rows
+      area: slalom
+      centre: pole_red
+      side: pole_white
+      gap: 1.5
+      max_rows: 3
+      look_ahead_m: 2.0
+      depth: 1.3
+      budget_s: 180
+    - name: bins
+      template: drop
+      area: bins
+      targets: ["bin_{role}"]
+      fallback: [bin_unknown, bin_search_rescue, bin_survey_repair]
+      tool: dropper
+      height: 0.7            # [m] tool above the container
+      count: 2
+      budget_s: 150
+    - name: torpedo
+      template: shoot
+      area: torpedo
+      board: torpedo_board
+      openings: [torpedo_large, torpedo_small]
+      tool: torpedo
+      distance: 0.5          # [m] tube to board: aiming errors grow with it
+      budget_s: 150
+    - name: octagon
+      template: surface
+      area: octagon
+      classes: [octagon, pinger_restore]
+      depth_under: 0.8       # between the floating frame and the table under it
+      face: ["octagon_{role}_one", "octagon_{role}_two"]
+      spin_turns: 0
+      budget_s: 120
+    - name: home
+      template: pass_through
+      area: gate
+      prefer: ["gate_{role}", gate_search_rescue, gate_survey_repair]
+      classes: [gate_search_rescue, gate_survey_repair]
+      width: 1.5             # [m] of one opening
+      depth: 1.0
+      toward: start          # cross back towards where we started
+      span_m: 3.0            # gate width: go around it if we come from the far side
+      budget_s: 120
+      final: true

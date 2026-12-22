@@ -1,0 +1,11 @@
+# Gates at odd angles between the tasks: every opening is a single one, so only
+# the map says which way it points. Posts right after a gate, the board last.
+pool_depth: 2.6
+roles: [coral, shell]
+elements:
+  - {kind: opening, name: arch, at: [4, -1], yaw_deg: -35, widths: [1.7], labels: [any], top: 0.5}
+  - {kind: targets, name: baskets, at: [7, -6], yaw_deg: 20, labels: [shell, coral, shell]}
+  - {kind: opening, name: gap, at: [12, -5], yaw_deg: 65, widths: [1.5], labels: [any], top: 0.6}
+  - {kind: rows, name: weeds, at: [14, 0], yaw_deg: 100, rows: 3, gap: 1.5, spacing: 2.1, turn_deg: 12, pass: left}
+  - {kind: zone, name: bubble, at: [9, 9], radius: 1.4, images: [coral_1, shell_1]}
+  - {kind: board, name: plate, at: [3, 6], yaw_deg: 190, depth: 1.3, holes: [[0.15, 0.2, 0.09], [-0.2, -0.15, 0.07]]}
