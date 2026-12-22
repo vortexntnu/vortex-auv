@@ -72,7 +72,7 @@ Each axis (surge, pitch, yaw) takes a parameter vector of the form `[Kp, Ki, Kd]
 ### Behaviour flags
 
 | Parameter | Type | Description |
-|---|---|---|
+|---|---|
 | `reset_on_new_ref` | `bool` | Reset integrators when a new guidance reference arrives |
 | `anti_overshoot` | `bool` | Enable anti-overshoot logic |
 | `odometry_dropout_guard` | `bool` | Stop publishing if odometry stops arriving |
@@ -156,6 +156,7 @@ colcon build --packages-up-to velocity_controller --symlink-install
 source install/setup.bash
 ```
 Done in root of workspace
+
 ---
 
 ## Running
@@ -169,23 +170,52 @@ ros2 launch velocity_controller velocity_controller.launch.py
 ---
 
 ## Tests
-There are system tests and a helper node that generates a reference for the controller to follow.
-Tests are build like this:
+
+Tests are organized in three layers:
+
+- **Unit tests** (GTest) — cover the control logic in isolation: `PID_controller`, `LQR_setup`, `PID_3DOF`, `control_manager`, and `utilities`. These run without spinning up any ROS2 node and are the fastest to iterate on.
+- **Node-level tests** (GTest) — exercise `Velocity_node` directly: parameter loading and validation, lifecycle transitions (`configure`/`activate`/`deactivate`/`cleanup`/`shutdown`), and callback behaviour (guidance/odometry updates, reset-on-new-reference thresholds).
+- **Integration tests** (`launch_testing`) — start the actual composition container and `Velocity_node` component, publish real guidance/odometry messages over ROS2 topics, and verify the node publishes correct `WrenchStamped` output end-to-end, including the odometry dropout guard.
+
+There is also a legacy system test and a helper node that generates a reference for the controller to follow (`test_vc_node` / `VCnTest.launch.py`).
+
+### Building tests
+
 ```bash
 colcon build --packages-select velocity_controller --symlink-install --cmake-args -DBUILD_TESTING=ON
 source install/setup.bash
 ```
-System tests are run with the command
+
+### Running unit and node-level tests
 
 ```bash
-colcon test
+colcon test --packages-select velocity_controller
+colcon test-result --test-result-base build/velocity_controller --verbose
 ```
 
-Helper node is run with
+To skip the slower integration tests during normal development:
+
+```bash
+colcon test --packages-select velocity_controller --ctest-args -E integration
+```
+
+### Running integration tests only
+
+Integration tests use `launch_testing` and can be run directly for faster iteration while debugging the launch setup:
+
+```bash
+launch_test src/vortex-auv/control/velocity_controller/tests/integration/test_velocity_controller_launch.py
+```
+
+**Note:** integration tests start a real composition container and take ~15-20 seconds per run (the odometry dropout guard alone requires waiting out its full timeout). This is expected — they are testing real timing-dependent behaviour, not a bug in the test setup.
+
+### Legacy system test / reference-generator helper node
 
 ```bash
 ros2 launch velocity_controller VCnTest.launch.py
 ```
+
+---
 
 ## Notes for new team members
 
@@ -193,9 +223,16 @@ ros2 launch velocity_controller VCnTest.launch.py
 - All angle errors are wrapped to `[-π, π]` using `ssa()` (smallest signed angle) before being fed to the controller.
 - The LQR Q matrix ordering matters — the 8 diagonal values correspond exactly to `[surge_err, pitch_err, yaw_err, pitch_rate_err, yaw_rate_err, ∫surge, ∫pitch, ∫yaw]` in that order.
 - If the vehicle behaves oddly, check that `interval_` (the control timestep) is being set correctly — a value of `0` disables integral action silently.
+- When adding tests for a new controller, mirror the existing `controller_params` thruster fixture used in `test_LQR.cpp`/`test_3DOF_PID.cpp`/`test_control_manager.cpp` — the underlying `vortex::utils::math` functions expect thruster position/force-direction matrices shaped `3 × num_thrusters` (rows = x/y/z, columns = per-thruster), not the other way around.
 
 ## Adding new controllers
-After adding the hpp file, add the calculation to calc_thrust function in a new switch case, add to the reset_controller function, with options to reset only one integral, lastly update documentation. Remember to initialize correctly, either in 'on_configure' or in constructor, add the appropriate parameters, and update all the {drone}_params.yaml files.
+After adding the hpp file, add the calculation to calc_thrust function in a new switch case, add to the reset_controller function, with options to reset only one integral, lastly update documentation. Remember to initialize correctly, either in 'on_configure' or in constructor, add the appropriate parameters, and update all the {drone}_params.yaml files. Add corresponding unit tests following the existing pattern in `tests/` (constructor validity, saturation, and a dedicated test class if the controller has non-trivial internal state).
 
 ## Adding new drones
 Copy a {drone}_params.yaml file and change the name to the new name of the drone. Add the appropriate matrices, and tune to satisfying behaviour.
+
+---
+
+## License
+
+This package is licensed under the [MIT License](../../LICENSE). See the `license` field in `package.xml` and the repository root `LICENSE` file for details.
