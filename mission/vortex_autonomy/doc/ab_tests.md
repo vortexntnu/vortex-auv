@@ -416,3 +416,27 @@ Stonefish, realistic noise, one run each: harbour, wreck and reef did every task
 markers 6/6; wreck touched a gate post on the way home). Cave got stuck in its second gate before the
 changes; after them every task but the last: it touched a slalom post and got stuck on a door post
 while crossing it on the way home. Reef was drawn after the direction fix and is the unseen one.
+
+## No tool on something it does not see (2026-12-23)
+
+In Stonefish a marker was dropped 61 cm beside a bin: the vehicle aimed at a bin it had
+believed in since it came, though the camera saw nothing there. Now an aim without a single
+detection fails and the object is forgotten; if it exists it is found again.
+
+The dropper sits 30 cm behind the camera, so from the drop height a bin can be at the very
+edge of the picture, and "not seen" said little. So the vehicle now looks from the line-up
+point when the target would not be well in view from where the tool is used. This comes from
+the camera and tool in the mission file, not from the task.
+
+400 courses of each kind, seeds 200-599, before -> after:
+
+| | markers in | markers missed | torpedoes through | score |
+|---|---|---|---|---|
+| robosub | 794 -> 794 | 2 -> 2 | 589 -> 589 | -1 ± 5 |
+| robosub, double noise | 737 -> 741 | 51 -> 31 | 162 -> 171 | +10 ± 24 |
+| random | 687 -> 685 | 0 -> 1 | 601 -> 602 | +9 ± 16 |
+| random, double noise | 632 -> 645 | 43 -> 28 | 315 -> 301 | -18 ± 42 |
+| robosub, cameras out 20 s a minute | 727 -> 710 | 2 -> 2 | 527 -> 555 | +2 ± 38 |
+
+Tried and dropped: always look from the line-up point (torpedoes 589 -> 533, they need the
+near look), and accept a target seen on the way there (33 blind misses left).

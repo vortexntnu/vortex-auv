@@ -548,6 +548,17 @@ Pose tool_goal(Ctx& ctx,
         .compose({-t.offset.x(), -t.offset.y(), -t.offset.z(), 0.0});
 }
 
+/** Would its camera have it in the picture, not just at the edge, from p? */
+bool well_in_view(const Ctx& ctx, const Track& tr, const Pose& p) {
+    const bool down = ctx.cfg.find_class(tr.cls)->down_camera;
+    const auto& cam = down ? ctx.cfg.vehicle.down : ctx.cfg.vehicle.front;
+    const Vec3 q = p.to_local(pose_at(tr.pos)).xyz() - cam.offset;
+    const double ahead = down ? q.z() : q.x();
+    const double side = std::atan2(std::abs(q.y()), ahead);
+    const double up = std::atan2(std::abs(down ? q.x() : q.z()), ahead);
+    return side < 0.8 * cam.hfov / 2 && up < 0.8 * cam.vfov / 2;
+}
+
 /**
  * Stand still, look, follow, act.
  *
@@ -555,7 +566,8 @@ Pose tool_goal(Ctx& ctx,
  *    older views from further away no longer count. They also say what it is:
  *    something else than asked for, and the aim fails. From then on the target
  *    is the median of the last aim_look_s, because the odometry drifts while
- *    the vehicle aims. Out of view, the last one stays.
+ *    the vehicle aims. Out of view, the last one stays. Nothing seen at all:
+ *    it is not there, and the aim fails.
  * 2. Go where that puts the tool, plus the error the controller settles with
  *    (its reference minus the vehicle, averaged). The reference is compared,
  *    not the goal, so a slow reference filter is not mistaken for an error.
@@ -648,7 +660,7 @@ class Aim : public Node {
     static constexpr double kAverageS = 3.0;  // it sways, only the mean counts
     static constexpr size_t kEnough = 8;      // detections for a median
 
-    /** False when, seen from here, it is not the target after all. */
+    /** False when, seen from here, it is not there or not the target. */
     bool lock(Ctx& ctx, Track& tr) {
         const double look = ctx.cfg.moves.aim_look_s;
         const double waited = ctx.robot.now() - t0_;
@@ -663,6 +675,12 @@ class Aim : public Node {
         const bool enough = seen.size() >= kEnough;
         if (waited < look || (!enough && waited < 3 * look)) {
             return true;
+        }
+        if (seen.empty()) {
+            ctx.log(name() + ": nothing to see here, forgetting this " +
+                    tr.cls);
+            ctx.world.forget(tr);
+            return false;
         }
         if (enough) {
             const std::string was = tr.cls;
@@ -826,8 +844,10 @@ NodePtr use_tool(const std::string& name,
             return {};
         }
         const Pose final = tool_goal(ctx, *tr, tr->pos, tool, target);
-        return {final.compose(pose_at(ctx.cfg.vehicle.tools.at(tool).line_up)),
-                final};
+        const Pose back =
+            final.compose(pose_at(ctx.cfg.vehicle.tools.at(tool).line_up));
+        // Aim looks from where this ends: as near as the camera can see it
+        return well_in_view(ctx, *tr, final) ? Legs{back, final} : Legs{back};
     };
     return sequence(name,
                     {go_to(name + ": line up", legs,

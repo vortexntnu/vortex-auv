@@ -75,6 +75,9 @@ class World {
      * read the label (vote below 1) says nothing about it. */
     void recount(Track& tr, const std::vector<std::string>& classes);
 
+    /** It is not where we thought. If it exists it is found again. */
+    void forget(const Track& tr);
+
     /** Confirmed objects of a class, most seen first, at most max_count. */
     std::vector<TrackPtr> get(const std::string& cls) const;
     std::vector<TrackPtr> get_any(const std::vector<std::string>& cls) const;

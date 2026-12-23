@@ -234,6 +234,10 @@ void World::spawn(const Detection& d, double t) {
     tracks_.push_back(tr);
 }
 
+void World::forget(const Track& tr) {
+    std::erase_if(tracks_, [&](const auto& o) { return o.get() == &tr; });
+}
+
 void World::housekeeping(double t) {
     std::erase_if(tracks_, [&](const auto& tr) {
         return !tr->confirmed &&

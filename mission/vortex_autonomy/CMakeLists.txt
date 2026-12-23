@@ -67,7 +67,8 @@ install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME})
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_autonomy
-    test/test_mission.cpp test/test_path_reference.cpp test/test_world.cpp)
+    test/test_mission.cpp test/test_path_reference.cpp test/test_skills.cpp
+    test/test_world.cpp)
   target_link_libraries(test_autonomy mock_course)
   target_compile_definitions(test_autonomy PRIVATE
     PACKAGE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
