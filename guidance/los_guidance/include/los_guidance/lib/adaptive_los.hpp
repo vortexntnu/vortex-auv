@@ -27,6 +27,9 @@ struct AdaptiveLosParams {
     double adaptation_gain_h{};
     double adaptation_gain_v{};
     double time_step_s{};
+    double max_estimate_h{0.5};
+    double max_estimate_v{0.5};
+    double max_pitch_angle{M_PI_2};
 };
 
 /**
@@ -61,6 +64,11 @@ class AdaptiveLOSGuidance {
      */
     void reset();
 
+    /**
+     * @brief Resets the horizontal estimate.
+     */
+    void reset_horizontal() { beta_c_hat_ = 0.0; }
+
    private:
     /**
      * @brief Updates the path heading and path pitch angles from the active
@@ -87,6 +95,12 @@ class AdaptiveLOSGuidance {
      */
     void update_adaptive_estimates(
         const types::CrossTrackError& cross_track_error);
+
+    /**
+     * @brief Computes the desired pitch.
+     */
+    double pitch_command(double alpha_c_hat,
+                         const types::CrossTrackError& cross_track_error) const;
 
     /**
      * @brief Parameters used by the adaptive LOS guidance algorithm.

@@ -31,6 +31,9 @@ void LosGuidanceStateManager::parse_common_config(
         missed_goal_distance_margin_ =
             common_config["missed_goal_distance_margin"].as<double>();
         time_step_s_ = common_config["time_step_s"].as<double>();
+        passed_goal_tol_ = common_config["passed_goal_tol"]
+                               ? common_config["passed_goal_tol"].as<double>()
+                               : 0.0;
 
         lock.unlock();
     } catch (const YAML::Exception& e) {
@@ -66,6 +69,7 @@ void LosGuidanceStateManager::emplace_los_for_method(
                 params.integral_gain_h = c["integral_gain_h"].as<double>();
                 params.integral_gain_v = c["integral_gain_v"].as<double>();
                 params.time_step_s = time_step_s_;
+                params.max_pitch_angle = max_pitch_angle_;
                 los_method_.emplace<IntegralLOSGuidance>(params);
                 break;
             }
@@ -79,6 +83,13 @@ void LosGuidanceStateManager::emplace_los_for_method(
                 params.adaptation_gain_h = c["adaptation_gain_h"].as<double>();
                 params.adaptation_gain_v = c["adaptation_gain_v"].as<double>();
                 params.time_step_s = time_step_s_;
+                if (c["max_estimate_h"]) {
+                    params.max_estimate_h = c["max_estimate_h"].as<double>();
+                }
+                if (c["max_estimate_v"]) {
+                    params.max_estimate_v = c["max_estimate_v"].as<double>();
+                }
+                params.max_pitch_angle = max_pitch_angle_;
                 los_method_.emplace<AdaptiveLOSGuidance>(params);
                 break;
             }
@@ -179,7 +190,13 @@ void LosGuidanceStateManager::initialize_goal(const types::Point& new_wp) {
         path_inputs_.next_point = new_wp;
     }
 
-    emplace_los_from_config(config);
+    std::visit(
+        [](auto& los) {
+            if constexpr (requires { los.reset_horizontal(); }) {
+                los.reset_horizontal();
+            }
+        },
+        los_method_);
 
     nearest_been_to_goal_ = std::numeric_limits<double>::infinity();
     time_since_nearest_goal_s_ = 0.0;
@@ -237,11 +254,20 @@ bool LosGuidanceStateManager::is_goal_missed() {
 bool LosGuidanceStateManager::is_goal_reached(double tolerance) {
     std::unique_lock<std::mutex> lock(mutex_);
     types::GuidanceInputs inputs_copy = path_inputs_;
+    const double passed_goal_tol_copy = passed_goal_tol_;
     lock.unlock();
 
-    return (inputs_copy.current_position - inputs_copy.next_point)
-               .as_vector()
-               .norm() < tolerance;
+    const double distance_to_goal =
+        (inputs_copy.current_position - inputs_copy.next_point)
+            .as_vector()
+            .norm();
+
+    if (distance_to_goal < tolerance) {
+        return true;
+    }
+
+    return distance_to_goal < passed_goal_tol_copy &&
+           utils::has_passed_waypoint(inputs_copy);
 }
 
 // Calculate outputs

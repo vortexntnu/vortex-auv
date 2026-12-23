@@ -7,6 +7,7 @@
 
 #include <yaml-cpp/yaml.h>
 #include <string>
+#include "los_guidance/lib/types.hpp"
 
 namespace vortex::guidance::los::utils {
 
@@ -17,6 +18,11 @@ namespace vortex::guidance::los::utils {
  * @throws std::runtime_error if the file cannot be loaded or parsed.
  */
 YAML::Node load_yaml_config(const std::string& yaml_file_path);
+
+/**
+ * @brief Checks if the vehicle has passed the end of the active segment.
+ */
+bool has_passed_waypoint(const types::GuidanceInputs& inputs);
 
 }  // namespace vortex::guidance::los::utils
 

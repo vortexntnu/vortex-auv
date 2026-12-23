@@ -21,29 +21,35 @@
 # *   vector field LOS guidance.
 # * - `max_approach_angle_v`: Maximum allowed vertical approach angle for
 # *   vector field LOS guidance.
+# * - `max_estimate_h`: Bound on the horizontal adaptive estimate.
+# * - `max_estimate_v`: Bound on the vertical adaptive estimate.
+# * - `passed_goal_tol`: Distance within which a passed waypoint counts as
+# *   reached.
 # * -
 # */
 adaptive_los:
   lookahead_distance_h: 3.5
-  lookahead_distance_v: 3.5
+  lookahead_distance_v: 2.0
   adaptation_gain_h: 0.002
-  adaptation_gain_v: 0.005
+  adaptation_gain_v: 0.03
+  max_estimate_h: 0.5
+  max_estimate_v: 0.5
 
 prop_los:
   lookahead_distance_h: 4.5
-  lookahead_distance_v: 1.8
+  lookahead_distance_v: 0.8
 
 integer_los:
   proportional_gain_h: 0.5
-  proportional_gain_v: 0.5
-  integral_gain_h: 0.1
-  integral_gain_v: 0.1
+  proportional_gain_v: 1.2
+  integral_gain_h: 0.02
+  integral_gain_v: 0.02
 
 vector_field_los:
   max_approach_angle_h: 1.0
   max_approach_angle_v: 1.0
   proportional_gain_h: 1.5
-  proportional_gain_v: 0.9
+  proportional_gain_v: 4.0
 
 common:
   time_step_s: 0.1
@@ -53,3 +59,4 @@ common:
   max_pitch_angle: 0.96
   missed_goal_distance_margin: 1.0
   missed_goal_timeout: 10.0
+  passed_goal_tol: 1.0

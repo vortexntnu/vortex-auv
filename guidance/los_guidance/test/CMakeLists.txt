@@ -12,6 +12,7 @@ add_executable(
     integral_los_test.cpp
     vector_field_los_test.cpp
     los_invalid_params_test.cpp
+    utils_test.cpp
 
 )
 

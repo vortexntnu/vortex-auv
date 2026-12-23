@@ -105,4 +105,54 @@ TEST_F(IntegralLosTest, T05_test_commanded_angles) {
     EXPECT_GT(O.theta_d, -1.57);
 }
 
+TEST(IntegralLosAntiWindupTest, T_vertical_integral_anti_windup) {
+    IntegralLosParams p;
+    p.proportional_gain_h = 0.5;
+    p.proportional_gain_v = 0.5;
+    p.integral_gain_h = 1.0;
+    p.integral_gain_v = 1.0;
+    p.time_step_s = 0.01;
+    p.max_pitch_angle = 0.4;
+    IntegralLOSGuidance los{p};
+
+    types::GuidanceInputs inputs;
+    inputs.prev_point = types::Point{0.0, 0.0, 0.0};
+    inputs.next_point = types::Point{1.0, 0.0, 0.0};
+    inputs.current_position = types::Point{0.0, 0.0, 0.5};
+    for (int i = 0; i < 10000; ++i) {
+        los.calculate_outputs(inputs);
+    }
+
+    inputs.current_position = types::Point{0.0, 0.0, 0.0};
+    const types::GuidanceOutputs O = los.calculate_outputs(inputs);
+
+    EXPECT_GT(O.theta_d, 0.0);
+    EXPECT_LT(O.theta_d, std::atan(std::tan(0.4) - 0.25) + 0.05);
+}
+
+TEST(IntegralLosAntiWindupTest, T_reset_horizontal_keeps_vertical) {
+    IntegralLosParams p;
+    p.proportional_gain_h = 0.5;
+    p.proportional_gain_v = 0.5;
+    p.integral_gain_h = 1.0;
+    p.integral_gain_v = 1.0;
+    p.time_step_s = 0.01;
+    IntegralLOSGuidance los{p};
+
+    types::GuidanceInputs inputs;
+    inputs.prev_point = types::Point{0.0, 0.0, 0.0};
+    inputs.next_point = types::Point{1.0, 0.0, 0.0};
+    inputs.current_position = types::Point{0.0, 0.3, 0.3};
+    for (int i = 0; i < 1000; ++i) {
+        los.calculate_outputs(inputs);
+    }
+
+    los.reset_horizontal();
+    inputs.current_position = types::Point{0.0, 0.0, 0.0};
+    const types::GuidanceOutputs O = los.calculate_outputs(inputs);
+
+    EXPECT_NEAR(O.psi_d, 0.0, 1e-9);
+    EXPECT_GT(O.theta_d, 0.01);
+}
+
 }  // namespace vortex::guidance::los

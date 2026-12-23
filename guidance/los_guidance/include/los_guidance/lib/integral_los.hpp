@@ -23,6 +23,7 @@ struct IntegralLosParams {
     double integral_gain_h{};
     double integral_gain_v{};
     double time_step_s{};
+    double max_pitch_angle{M_PI_2};
 };
 
 /**
@@ -51,6 +52,11 @@ class IntegralLOSGuidance {
      */
     types::GuidanceOutputs calculate_outputs(
         const types::GuidanceInputs& inputs);
+
+    /**
+     * @brief Resets the horizontal integral.
+     */
+    void reset_horizontal() { integrated_horizontal_error_ = 0.0; }
 
    private:
     /**

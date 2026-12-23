@@ -2,13 +2,18 @@
 
 #include "los_guidance/lib/types.hpp"
 
+#include <algorithm>
+#include <stdexcept>
+
 namespace vortex::guidance::los {
 
 AdaptiveLOSGuidance::AdaptiveLOSGuidance(const AdaptiveLosParams& params)
     : params_{params} {
     if (params.lookahead_distance_h <= 0.0 ||
         params.lookahead_distance_v <= 0.0 || params.adaptation_gain_h <= 0.0 ||
-        params.adaptation_gain_v <= 0.0 || params.time_step_s <= 0.0) {
+        params.adaptation_gain_v <= 0.0 || params.time_step_s <= 0.0 ||
+        params.max_estimate_h <= 0.0 || params.max_estimate_v <= 0.0 ||
+        params.max_pitch_angle <= 0.0) {
         throw std::invalid_argument(
             "AdaptiveLOSGuidance: all params must be > 0");
     }
@@ -42,6 +47,13 @@ const types::CrossTrackError AdaptiveLOSGuidance::calculate_crosstrack_error(
     return types::CrossTrackError::from_vector(cross_track_error);
 }
 
+double AdaptiveLOSGuidance::pitch_command(
+    double alpha_c_hat,
+    const types::CrossTrackError& cross_track_error) const {
+    return path_pitch_ + alpha_c_hat +
+           std::atan(cross_track_error.z_e / params_.lookahead_distance_v);
+}
+
 void AdaptiveLOSGuidance::update_adaptive_estimates(
     const types::CrossTrackError& cross_track_error) {
     const double denom_h =
@@ -58,8 +70,19 @@ void AdaptiveLOSGuidance::update_adaptive_estimates(
                              (params_.lookahead_distance_v / denom_v) *
                              cross_track_error.z_e;
 
-    beta_c_hat_ += beta_dot * params_.time_step_s;
-    alpha_c_hat_ += alpha_dot * params_.time_step_s;
+    beta_c_hat_ = std::clamp(beta_c_hat_ + beta_dot * params_.time_step_s,
+                             -params_.max_estimate_h, params_.max_estimate_h);
+
+    const double theta = pitch_command(alpha_c_hat_, cross_track_error);
+    const bool saturated_up =
+        theta >= params_.max_pitch_angle && alpha_dot > 0.0;
+    const bool saturated_down =
+        theta <= -params_.max_pitch_angle && alpha_dot < 0.0;
+    if (!saturated_up && !saturated_down) {
+        alpha_c_hat_ =
+            std::clamp(alpha_c_hat_ + alpha_dot * params_.time_step_s,
+                       -params_.max_estimate_v, params_.max_estimate_v);
+    }
 }
 
 types::GuidanceOutputs AdaptiveLOSGuidance::calculate_outputs(
@@ -75,9 +98,7 @@ types::GuidanceOutputs AdaptiveLOSGuidance::calculate_outputs(
         path_heading_ - beta_c_hat_ -
         std::atan(cross_track_error.y_e / params_.lookahead_distance_h);
 
-    const double desired_pitch =
-        path_pitch_ + alpha_c_hat_ +
-        std::atan(cross_track_error.z_e / params_.lookahead_distance_v);
+    const double desired_pitch = pitch_command(alpha_c_hat_, cross_track_error);
 
     return types::GuidanceOutputs{desired_yaw, desired_pitch};
 }

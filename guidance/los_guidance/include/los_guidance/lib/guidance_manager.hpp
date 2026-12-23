@@ -84,8 +84,8 @@ class LosGuidanceStateManager {
     void set_los_method(types::ActiveLosMethod method);
 
     /**
-     * @brief Initializes a new goal, re-parsing the YAML config so that
-     * parameter and method changes take effect without a restart.
+     * @brief Initializes a new goal, re-parsing the common section of the
+     * YAML config.
      * @param new_wp
      */
     void initialize_goal(const types::Point& new_wp);
@@ -138,6 +138,7 @@ class LosGuidanceStateManager {
     double time_since_nearest_goal_s_{};
     double missed_goal_distance_margin_{};
     double missed_goal_timeout_s_{};
+    double passed_goal_tol_{};
     bool has_active_segment_{false};
     std::string yaml_file_path_;
 

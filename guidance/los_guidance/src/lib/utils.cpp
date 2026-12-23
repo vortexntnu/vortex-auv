@@ -14,4 +14,16 @@ YAML::Node load_yaml_config(const std::string& yaml_file_path) {
     }
 }
 
+bool has_passed_waypoint(const types::GuidanceInputs& inputs) {
+    const Eigen::Vector3d segment =
+        (inputs.next_point - inputs.prev_point).as_vector();
+    const double segment_length = segment.norm();
+    if (segment_length < 1e-6) {
+        return false;
+    }
+    const Eigen::Vector3d to_goal =
+        (inputs.next_point - inputs.current_position).as_vector();
+    return to_goal.dot(segment / segment_length) <= 0.0;
+}
+
 }  // namespace vortex::guidance::los::utils

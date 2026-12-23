@@ -104,4 +104,78 @@ TEST_F(AdaptiveLosTest, T05_test_commanded_angles) {
     EXPECT_GT(O.theta_d, -1.57);
 }
 
+TEST(AdaptiveLosBoundsTest, T06_vertical_estimate_is_bounded) {
+    AdaptiveLosParams p;
+    p.lookahead_distance_h = 0.9;
+    p.lookahead_distance_v = 1.4;
+    p.adaptation_gain_h = 10.0;
+    p.adaptation_gain_v = 10.0;
+    p.time_step_s = 0.01;
+    p.max_estimate_v = 0.2;
+    AdaptiveLOSGuidance los{p};
+
+    types::GuidanceInputs inputs;
+    inputs.prev_point = types::Point{0.0, 0.0, 0.0};
+    inputs.next_point = types::Point{1.0, 0.0, 0.0};
+    inputs.current_position = types::Point{0.0, 0.0, 0.5};
+
+    types::GuidanceOutputs O{};
+    for (int i = 0; i < 10000; ++i) {
+        O = los.calculate_outputs(inputs);
+    }
+    const double expected = 0.2 + std::atan(0.5 / 1.4);
+    EXPECT_NEAR(O.theta_d, expected, 1e-9);
+}
+
+TEST(AdaptiveLosBoundsTest, T07_vertical_estimate_anti_windup) {
+    AdaptiveLosParams p;
+    p.lookahead_distance_h = 0.9;
+    p.lookahead_distance_v = 1.4;
+    p.adaptation_gain_h = 10.0;
+    p.adaptation_gain_v = 10.0;
+    p.time_step_s = 0.01;
+    p.max_estimate_v = 0.5;
+    p.max_pitch_angle = 0.4;
+    AdaptiveLOSGuidance los{p};
+
+    types::GuidanceInputs inputs;
+    inputs.prev_point = types::Point{0.0, 0.0, 0.0};
+    inputs.next_point = types::Point{1.0, 0.0, 0.0};
+    inputs.current_position = types::Point{0.0, 0.0, 0.5};
+    for (int i = 0; i < 10000; ++i) {
+        los.calculate_outputs(inputs);
+    }
+
+    inputs.current_position = types::Point{0.0, 0.0, 0.0};
+    const types::GuidanceOutputs O = los.calculate_outputs(inputs);
+
+    EXPECT_GT(O.theta_d, 0.0);
+    EXPECT_LT(O.theta_d, 0.4 - std::atan(0.5 / 1.4) + 0.05);
+}
+
+TEST(AdaptiveLosBoundsTest, T_reset_horizontal_keeps_vertical) {
+    AdaptiveLosParams p;
+    p.lookahead_distance_h = 0.9;
+    p.lookahead_distance_v = 1.4;
+    p.adaptation_gain_h = 1.0;
+    p.adaptation_gain_v = 1.0;
+    p.time_step_s = 0.01;
+    AdaptiveLOSGuidance los{p};
+
+    types::GuidanceInputs inputs;
+    inputs.prev_point = types::Point{0.0, 0.0, 0.0};
+    inputs.next_point = types::Point{1.0, 0.0, 0.0};
+    inputs.current_position = types::Point{0.0, 0.3, 0.3};
+    for (int i = 0; i < 1000; ++i) {
+        los.calculate_outputs(inputs);
+    }
+
+    los.reset_horizontal();
+    inputs.current_position = types::Point{0.0, 0.0, 0.0};
+    const types::GuidanceOutputs O = los.calculate_outputs(inputs);
+
+    EXPECT_NEAR(O.psi_d, 0.0, 1e-9);
+    EXPECT_GT(O.theta_d, 0.01);
+}
+
 }  // namespace vortex::guidance::los

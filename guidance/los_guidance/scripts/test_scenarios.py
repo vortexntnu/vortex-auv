@@ -1,4 +1,5 @@
 import math
+import sys
 
 import rclpy
 from geometry_msgs.msg import Point
@@ -32,8 +33,12 @@ class WaypointTest(Node):
         self.circle_center_x = 0.0
         self.circle_center_y = 0.0
 
+        self.switch_radius = 1.0
+        self.final_threshold = 0.3
+
         self.waypoints = self.generate_waypoints(self.test_scenario)
         self.current_index = 0
+        self.exit_code = 0
 
         self.get_logger().info(f"Starting test scenario: {self.test_scenario}")
         self.get_logger().info(f"Using drone namespace: {self.drone}")
@@ -100,7 +105,10 @@ class WaypointTest(Node):
 
         goal_msg = LOSWaypoint.Goal()
         goal_msg.los_waypoint = los_wp
-        goal_msg.convergence_threshold = 0.3
+        is_final = self.current_index == len(self.waypoints) - 1
+        goal_msg.convergence_threshold = (
+            self.final_threshold if is_final else self.switch_radius
+        )
 
         self.get_logger().info(
             f"Sending waypoint {self.current_index + 1}/{len(self.waypoints)}: "
@@ -116,8 +124,12 @@ class WaypointTest(Node):
     def goal_response_callback(self, future):
         goal_handle = future.result()
 
-        if not goal_handle.accepted:
-            self.get_logger().error("Goal rejected")
+        if goal_handle is None or not goal_handle.accepted:
+            self.get_logger().error(
+                f"Waypoint {self.current_index + 1} rejected, stopping "
+                f"{self.test_scenario} test"
+            )
+            self.exit_code = 1
             rclpy.shutdown()
             return
 
@@ -127,7 +139,21 @@ class WaypointTest(Node):
         self._get_result_future.add_done_callback(self.result_callback)
 
     def result_callback(self, future):
-        self.get_logger().info("Waypoint reached")
+        result_msg = future.result()
+        if result_msg is None or not result_msg.result.success:
+            status = None if result_msg is None else result_msg.status
+            self.get_logger().error(
+                f"Waypoint {self.current_index + 1}/{len(self.waypoints)} "
+                f"not reached (action status {status}), stopping "
+                f"{self.test_scenario} test"
+            )
+            self.exit_code = 1
+            rclpy.shutdown()
+            return
+
+        self.get_logger().info(
+            f"Waypoint {self.current_index + 1}/{len(self.waypoints)} reached"
+        )
         self.current_index += 1
         self.send_next_goal()
 
@@ -138,7 +164,11 @@ class WaypointTest(Node):
 def main(args=None):
     rclpy.init(args=args)
     node = WaypointTest()
-    rclpy.spin(node)
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    sys.exit(node.exit_code)
 
 
 if __name__ == "__main__":

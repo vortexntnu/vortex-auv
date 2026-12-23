@@ -7,7 +7,8 @@ IntegralLOSGuidance::IntegralLOSGuidance(const IntegralLosParams& params)
     : m_params(params) {
     if (params.proportional_gain_h <= 0.0 ||
         params.proportional_gain_v <= 0.0 || params.integral_gain_h <= 0.0 ||
-        params.integral_gain_v <= 0.0 || params.time_step_s <= 0.0) {
+        params.integral_gain_v <= 0.0 || params.time_step_s <= 0.0 ||
+        params.max_pitch_angle <= 0.0) {
         throw std::invalid_argument(
             "IntegralLOSGuidance: all params must be > 0");
     }
@@ -49,7 +50,18 @@ types::GuidanceOutputs IntegralLOSGuidance::calculate_outputs(
 
     integrated_horizontal_error_ +=
         cross_track_error.y_e * m_params.time_step_s;
-    integrated_vertical_error_ += cross_track_error.z_e * m_params.time_step_s;
+    const double pitch_before =
+        path_pitch_ +
+        std::atan(m_params.proportional_gain_v * cross_track_error.z_e +
+                  m_params.integral_gain_v * integrated_vertical_error_);
+    const bool saturated_up =
+        pitch_before >= m_params.max_pitch_angle && cross_track_error.z_e > 0.0;
+    const bool saturated_down = pitch_before <= -m_params.max_pitch_angle &&
+                                cross_track_error.z_e < 0.0;
+    if (!saturated_up && !saturated_down) {
+        integrated_vertical_error_ +=
+            cross_track_error.z_e * m_params.time_step_s;
+    }
 
     const double u_h = m_params.proportional_gain_h * cross_track_error.y_e +
                        m_params.integral_gain_h * integrated_horizontal_error_;
