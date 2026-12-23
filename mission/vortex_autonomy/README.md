@@ -6,7 +6,13 @@ say which one, where, and with which objects.
 
 ## Make a mission for a new course
 
-You need no code for this. Run everything from this folder.
+You need no code for this. Build once in the workspace, then run everything
+from this folder:
+
+```bash
+colcon build --packages-select vortex_autonomy
+source install/setup.bash
+```
 
 **1. Draw the course.** Copy `config/example_course.yaml` to `config/my_course.yaml`
 and change it. One line per element: x is ahead of the start, y to the right.
@@ -22,7 +28,7 @@ opening has no divider to follow: give its rows `pass: left`, `right` or `any`.
 **2. Get a first mission file** written from it:
 
 ```bash
-python3 -m vortex_autonomy.mock.run --profile config/my_course.yaml --write-config config/my_mission.yaml
+ros2 run vortex_autonomy mock --profile config/my_course.yaml --write-config config/my_mission.yaml
 ```
 
 **3. Change it.** Another order: move the tasks. Skip one: delete it. The tasks
@@ -31,25 +37,33 @@ run from the top, and one that fails or runs out of time never stops the next.
 **4. Check it.** Finds misspelt names and missing settings, and says what to change:
 
 ```bash
-python3 -m vortex_autonomy.check config/my_mission.yaml
+ros2 run vortex_autonomy check config/my_mission.yaml
 # ERROR   task bins: no area named 'bin', did you mean 'bins'?
 ```
 
 **5. Try it**, first one run with a log and a picture, then many:
 
 ```bash
-python3 -m vortex_autonomy.mock.run --profile config/my_course.yaml --config config/my_mission.yaml --seeds 1 -v --plot run.png
-python3 -m vortex_autonomy.mock.run --profile config/my_course.yaml --config config/my_mission.yaml --seeds 0-29 -j 8
+ros2 run vortex_autonomy mock --profile config/my_course.yaml --config config/my_mission.yaml --seeds 1 -v --plot run.svg
+ros2 run vortex_autonomy mock --profile config/my_course.yaml --config config/my_mission.yaml --seeds 0-29 -j 8
 ```
 
 Each seed has its own noise, drift and map error. Look at `task failures` and
-`points lost`, change something, run again.
+`points lost`, change something, run again. To know if a change helps, run it
+against the old one on the same courses:
+
+```bash
+ros2 run vortex_autonomy mock compare --profile random --seeds 0-99 now= path=moves.motion=path
+ros2 run vortex_autonomy mock faults     # one thing broken at a time
+```
+
+A run takes well under a second, so use many seeds. `mock --help` has the rest.
 
 **6. For the real vehicle**, give every class the `type` and `subtype` the
 detector sends (`check` warns about those without), then:
 
 ```bash
-python3 -m vortex_autonomy.ros_robot --config config/my_mission.yaml --map premap.yaml --ros-args -r __ns:=/nautilus
+ros2 launch vortex_autonomy autonomy.launch.py namespace:=nautilus config:=$PWD/config/my_mission.yaml map:=$PWD/premap.yaml
 ```
 
 ## The blocks
@@ -62,7 +76,7 @@ python3 -m vortex_autonomy.ros_robot --config config/my_mission.yaml --map prema
 | `shoot` | lines up on a board and fires through its openings in order | `area board openings tool distance` |
 | `surface` | comes up inside a floating area and goes down again | `area classes depth_under` |
 
-What else each may have is in `PARAMS` in `tasks.py`. For every task: `budget_s`
+What else each may have is in the table at the end of `src/tasks.cpp`. For every task: `budget_s`
 (time for the task itself, not the trip), `attempts`, and `final: true` for one
 that time is always kept for.
 
@@ -83,35 +97,47 @@ map says where to look first.
 
 ## A new block
 
-When no template fits, write a function in `tasks.py` that returns a `Sequence`
-of skills from `skills.py`, and add it to `TEMPLATES` and `PARAMS`:
+When no template fits, write a function in `src/tasks.cpp` that returns a
+`sequence` of skills from `skills.hpp`, add it to `templates()` at the end of the
+file with the settings it needs and may have, and build again:
 
 | Skill | Does |
 |---|---|
-| `Find` | looks for a class, on the map's place first, then around it |
-| `Measure` | looks at an object until its position is good |
-| `GoTo`, `Depth`, `Turn` | moves, around everything solid that was seen |
-| `PassThrough` | lines up in front of a plane and goes straight through |
-| `UseTool` | puts a tool on a point and uses it when it points right |
+| `find` | looks for a class, on the map's place first, then around it |
+| `measure` | looks at an object until its position is good |
+| `go_to`, `depth`, `turn` | moves, around everything solid that was seen |
+| `cross_plane` | lines up in front of a plane and goes straight through |
+| `use_tool` | puts a tool on a point and uses it when it points right |
 
-A small example, stop above something and wait
-(`Wait` is in `bt.py`, add it to the imports):
+A small example, stop above something and wait:
 
-```python
-def hover(name, p):
-    def seen(ctx):
-        return next(iter(ctx.world.get(p["over"])), None)
+```cpp
+NodePtr hover(const TaskConfig& t) {
+    const auto over = t.settings["over"].as<std::string>();
+    const auto z = t.settings["depth"].as<double>();
+    const auto seconds = t.settings["seconds"].as<double>();
+    const Pick seen = [over](Ctx& ctx) -> TrackPtr {
+        const auto found = ctx.world.get(over);
+        return found.empty() ? nullptr : found[0];
+    };
+    const auto above = [seen, z](Ctx& ctx) -> Legs {
+        const auto it = seen(ctx);
+        if (!it) {
+            return {};  // nowhere to go: the move fails
+        }
+        return {{it->pos.x(), it->pos.y(), z, ctx.robot.pose().yaw}};
+    };
+    return sequence(t.name, {find(t.name + ": find", t.area, {over}),
+                             measure(t.name + ": measure", seen),
+                             go_to(t.name + ": above", above),
+                             wait(t.name + ": wait", seconds)});
+}
+```
 
-    def above(ctx):
-        t = seen(ctx)  # None while it is not seen, the move then fails
-        return t and Pose(t.pose.x, t.pose.y, p["depth"], ctx.robot.pose().yaw)
+and its line in `templates()`:
 
-    return Sequence(name, [
-        Find(f"{name}: find", p["area"], [p["over"]]),
-        Measure(f"{name}: measure", seen),
-        GoTo(f"{name}: above", above),
-        Wait(f"{name}: wait", p["seconds"]),
-    ])
+```cpp
+{"hover", {{"area", "over", "depth", "seconds"}, {}, hover}},
 ```
 
 A target is a function because it is worked out again every second, from the
@@ -122,17 +148,21 @@ now: "2 m ahead of me" keeps moving ahead and is never reached.
 
 | File | What |
 |---|---|
-| `mission.py` | builds the tree from the mission file, time budgets |
-| `tasks.py` | the blocks |
-| `skills.py` | what the blocks are made of |
-| `world.py` | detections to objects: which is which, where, how sure |
-| `route.py` | ways around what is solid |
-| `bt.py` | the behavior tree: Sequence, Selector, Retry, Timeout |
-| `check.py` | finds mistakes in a mission file |
-| `ros_robot.py` | the connection to ROS |
-| `mock/` | the simulator, `mock/faults.py` breaks one thing at a time |
+| `src/mission.cpp` | builds the tree from the mission file, time budgets |
+| `src/tasks.cpp` | the blocks |
+| `src/skills.cpp` | what the blocks are made of |
+| `src/world.cpp` | detections to objects: which is which, where, how sure |
+| `src/route.cpp` | ways around what is solid |
+| `src/path_reference.cpp` | a smooth path, for `motion: path` |
+| `src/bt.cpp` | the behavior tree: sequence, selector, retry, timeout |
+| `src/config.cpp` | reads a mission file and finds the mistakes in it |
+| `src/ros/` | the connection to ROS, the only place that knows about it |
+| `mock/` | the simulator and its judge |
 | `sim/` | the same mission in Stonefish, courses and tools, see its README |
 | `doc/ab_tests.md` | what was tried, what helped, and the numbers |
+
+Each has its header in `include/vortex_autonomy/`; start with `skills.hpp`.
+Run the tests with `colcon test --packages-select vortex_autonomy`.
 
 ## Limits
 

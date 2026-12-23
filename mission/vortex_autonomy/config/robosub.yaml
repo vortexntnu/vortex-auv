@@ -50,6 +50,8 @@ moves:
   aim_miss_m: 0.01           # act when the tool would hit this close to it, slowly opening
                              # up to what the target has room for (its radius less the tool's)
   aim_max_s: 20.0            # not there by now: back off and line up again
+  back_out_m: 0.8            # stuck: back off this far the way we came, before trying again
+  back_out_s: 10.0           # for at most this long
 
 # Perception classes: LandmarkType / LandmarkSubtype -> name used by the mission.
 # camera: which camera sees it (front/down); max_count: how many exist;

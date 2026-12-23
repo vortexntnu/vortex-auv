@@ -2,15 +2,20 @@
 # run.sh <label> <course> [detections] [drift]: the mission in Stonefish, everything in out/<label>/
 #   detections: none | realistic | unstable | erratic     drift: none | realistic | stim300 | degraded | worst
 # Env: WS the workspace with the controller and waypoint manager, SIM_WS the one with the simulator
-#      TASKS="gate slalom ..."  START="x y yaw_deg"  SEED  MISSION_TIMEOUT  PKG=<another copy of the package>
+#      TASKS="gate slalom ..."  START="x y yaw_deg"  SEED  MISSION_TIMEOUT
+#      AUTONOMY=<another build of the program>, by default the one installed in this workspace
 #      MOTION=path a smooth path instead of the waypoint manager (use with FF=1)
 #      FOX=0 no Foxglove bridge
 #      FF=1 the controller also follows the reference's velocity
 # One at a time: two simulators on one machine lag.
 L=${1:?label}; DOM=150; COURSE=${2:?course}; SPAWN=-; PROFILE=${3:-none}; DRIFT=${4:-none}; HULL_M=0.9,0.725,0.5; START=${START:--0.5 0.87 7}
 pgrep -f stonefish_simulator >/dev/null && { echo 'a Stonefish is already running'; exit 1; }
-HERE=$(cd "$(dirname "$0")" && pwd); OUT=$HERE/out/$L; rm -rf "$OUT"; mkdir -p "$OUT/pkg"; cp -r ${PKG:-$HERE/..}/{config,vortex_autonomy} $OUT/pkg/; [ "${MOTION:-}" ] && sed -i "s/motion: waypoints/motion: $MOTION/" $OUT/pkg/config/robosub.yaml; S="sim_$L"
+HERE=$(cd "$(dirname "$0")" && pwd); AUTONOMY=${AUTONOMY:-$HERE/../../../../../install/vortex_autonomy/lib/vortex_autonomy/autonomy}
+[ -x "$AUTONOMY" ] || { echo "no $AUTONOMY, build vortex_autonomy first"; exit 1; }
+OUT=$HERE/out/$L; rm -rf "$OUT"; mkdir -p "$OUT/pkg"; cp -r $HERE/../config $OUT/pkg/; cp -L "$AUTONOMY" $OUT/pkg/autonomy; [ "${MOTION:-}" ] && sed -i "s/motion: waypoints/motion: $MOTION/" $OUT/pkg/config/robosub.yaml; S="sim_$L"
 WS=${WS:-$HOME/ros2_ws_gtsam}; export SIM_WS=${SIM_WS:-$HOME/ros2_ws}
+# Built against other messages the program still starts, but sends goals with garbage in them.
+readelf -d "$AUTONOMY" | grep -qF "$(realpath $WS)/${INSTALL_DIR:-install_s}/vortex_msgs" || { echo "vortex_autonomy is not built against $WS, see README.md"; exit 1; }
 # Start from a clean ROS environment: one sourced before would put its own packages first.
 ENV="unset AMENT_PREFIX_PATH CMAKE_PREFIX_PATH COLCON_PREFIX_PATH PYTHONPATH LD_LIBRARY_PATH ROS_PACKAGE_PATH; export ROS_DOMAIN_ID=$DOM SIM_WS=$SIM_WS DISPLAY=${DISPLAY:-:0}; source $WS/${INSTALL_DIR:-install_s}/setup.bash; export HULL_M=${HULL_M:-0.5,0.3,0.3}"
 SP=""; [ "$SPAWN" != "-" ] && SP="spawn:=$SPAWN"
@@ -62,7 +67,7 @@ timeout 20 ros2 service call /nautilus/set_killswitch vortex_msgs/srv/SetKillswi
 timeout 20 ros2 service call /nautilus/set_operation_mode vortex_msgs/srv/SetOperationMode '{requested_operation_mode: {operation_mode: 1}}' >/dev/null
 sleep 5
 [ "${SURVEY:-0}" = 1 ] && timeout 20 ros2 topic pub --times 2 -w 1 /nautilus/mission/start_survey std_msgs/msg/Empty {} > $OUT/start_survey.log 2>&1
-cd $OUT/pkg; timeout ${MISSION_TIMEOUT:-900} python3 -m vortex_autonomy.ros_robot --config ${CONFIG:-config/robosub.yaml} --map $OUT/premap_used.yaml --tasks ${TASKS:-gate slalom bins torpedo} --ros-args -r __ns:=/nautilus -r landmarks:=landmarks_drift > $OUT/bt.log 2>&1; echo rc=\$? >> $OUT/bt.log
+cd $OUT/pkg; timeout ${MISSION_TIMEOUT:-900} ./autonomy --config ${CONFIG:-config/robosub.yaml} --map $OUT/premap_used.yaml --tasks ${TASKS:-gate slalom bins torpedo} --ros-args -r __ns:=/nautilus -r landmarks:=landmarks_drift > $OUT/bt.log 2>&1; echo rc=\$? >> $OUT/bt.log
 [ "${SURVEY:-0}" = 1 ] && timeout 30 ros2 service call /nautilus/landmark_server/save_survey std_srvs/srv/Trigger > $OUT/save_survey.log 2>&1
 ros2 topic pub --once /nautilus/ev_stop std_msgs/msg/Empty {} > /dev/null"
 sleep 4

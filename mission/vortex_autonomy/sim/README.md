@@ -1,6 +1,14 @@
 # The mission in Stonefish
 
-Needs two built workspaces besides this package, set `WS` and `SIM_WS` if yours are elsewhere:
+Build this package first, in a new terminal, on top of `WS`: the messages must be the same ones,
+or the goals get garbage in them and the vehicle stands still (`run.sh` checks this).
+
+```bash
+source /opt/ros/humble/setup.bash && source ~/ros2_ws_gtsam/install_s/local_setup.bash
+colcon build --packages-select vortex_autonomy
+```
+
+The runs also need two built workspaces, set `WS` and `SIM_WS` if yours are elsewhere:
 
 | | Default | Has |
 |---|---|---|
@@ -49,13 +57,13 @@ numbers of the test are not reliable yet. Use it in a run with
 
 ## A course of your own in Stonefish
 
-`new_course.py` builds any course file from `config/courses/` out of boxes and cylinders, and judges the
+`new_course` builds any course file from `config/courses/` out of boxes and cylinders, and judges the
 run afterwards from the true path:
 
 ```bash
-eval "$(python3 new_course.py build ../config/courses/reef.yaml 4 | sed 's/^/export /')"
+eval "$(ros2 run vortex_autonomy new_course build ../config/courses/reef.yaml 4 | sed 's/^/export /')"
 FF=1 TASKS=" " ./run.sh try $COURSE realistic realistic
-python3 new_course.py judge ../config/courses/reef.yaml try
+ros2 run vortex_autonomy new_course judge ../config/courses/reef.yaml try
 ```
 
 The number is the seed of the map error. The detector's names are borrowed: the first gate sends the

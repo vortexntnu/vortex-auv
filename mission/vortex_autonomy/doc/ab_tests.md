@@ -1,6 +1,12 @@
 # A/B tests in the mock (2026-12-20)
 
-Paired runs on the same 100 random courses (`python3 -m vortex_autonomy.mock.compare`),
+All of this was measured with the first version, in Python (commit `ff5ad94d`). The C++
+version gives the same points, contacts and times: 158 runs were compared one by one on
+2026-12-23 (robosub, random and drawn courses, with and without faults). The methods that
+lost (other map estimators, other ways through the slalom) were not moved to C++, find them
+in that commit.
+
+Paired runs on the same 100 random courses (`mock compare`),
 difficulty 1 (normal noise/drift/false hits) and 2 (double). Difference = mean
 per-course score difference to the baseline, ± standard error.
 
@@ -144,7 +150,7 @@ followed with a 0.8 s lag and a 4 cm tracking error that lasts a few seconds.
 `mock.omega` is the filter's speed: 0.8 as in simulation, 0.1 as on the vehicle.
 Still missing: a controller that overshoots, currents.
 
-`python3 -m vortex_autonomy.mock.slalom` runs only the start opening and the
+`mock/slalom.py` ran only the start opening and the
 rows. Only the driving differs, every method gets the same detections and
 world model, so this does not say how a complete other system would do.
 
@@ -215,7 +221,7 @@ Not covered: the other tasks, and a controller that overshoots.
 | task budgets in seconds | scaled by how fast moves really go (`pace`) | same |
 | clearance from a typed-in radius | half the vehicle's diagonal, from `vehicle.size` | contacts 40 -> 8 (robosub), 20 -> 8 (random), 40 courses each, same score |
 
-`python3 -m vortex_autonomy.mock.faults` breaks one thing at a time, 24 robosub
+`mock faults` breaks one thing at a time, 24 robosub
 courses. Three weak spots were found and fixed:
 
 | Fault | points before | after | Fix |
@@ -225,6 +231,9 @@ courses. Three weak spots were found and fixed:
 | wanted gate half never seen | 61 % | 64 %, no failed gate | go through the half that is seen |
 
 Open: a row whose centre post is never seen is not passed.
+
+An unseen centre post costs few points in this table: the vehicle often drives through
+that row on its way out anyway, though the task says it failed.
 
 Torpedo, 40 robosub courses, shots through of 80. Fired from / opening measured
 from: 1.2 / 2.0 m 37, 0.8 / 2.0 m 42, 0.6 / 2.0 m 47, 0.6 / 1.3 m 51 (kept).
