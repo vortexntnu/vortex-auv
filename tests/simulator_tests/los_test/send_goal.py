@@ -1,6 +1,9 @@
+import sys
+
 import rclpy
 from geometry_msgs.msg import Point
 from rclpy.action import ActionClient
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from vortex_msgs.action import LOSWaypoint
 from vortex_msgs.msg import LOSWaypoint as LOSWaypointMsg
@@ -9,6 +12,7 @@ from vortex_msgs.msg import LOSWaypoint as LOSWaypointMsg
 class LOSGuidanceClient(Node):
     def __init__(self):
         super().__init__('los_guidance_client')
+        self.exit_code = 1
 
         self._action_client = ActionClient(self, LOSWaypoint, '/nautilus/los_guidance')
         self.send_goal()
@@ -17,12 +21,15 @@ class LOSGuidanceClient(Node):
         goal_msg = LOSWaypoint.Goal()
 
         wp = LOSWaypointMsg()
-        wp.waypoints = Point(x=20.0, y=20.0, z=5.0)
+        wp.waypoints = Point(x=8.0, y=0.0, z=1.5)
 
         goal_msg.los_waypoint = wp
         goal_msg.convergence_threshold = 0.5
 
-        self._action_client.wait_for_server(timeout_sec=10.0)
+        if not self._action_client.wait_for_server(timeout_sec=10.0):
+            self.get_logger().error("Action server not available")
+            self.shutdown_with_code(1)
+            return
 
         self.get_logger().info('Sending goal...')
         self._send_goal_future = self._action_client.send_goal_async(goal_msg)
@@ -70,6 +77,7 @@ class LOSGuidanceClient(Node):
         self.get_logger().debug("Received feedback")
 
     def shutdown_with_code(self, code):
+        self.exit_code = code
         self.destroy_node()
         if rclpy.ok():
             rclpy.shutdown()
@@ -80,13 +88,16 @@ def main(args=None):
     node = LOSGuidanceClient()
 
     try:
-        rclpy.spin(node)
-    except KeyboardInterrupt:
-        node.get_logger().info("Interrupted by user")
+        if rclpy.ok():
+            rclpy.spin(node)
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass
     finally:
         if rclpy.ok():
             node.destroy_node()
             rclpy.shutdown()
+
+    sys.exit(node.exit_code)
 
 
 if __name__ == "__main__":
