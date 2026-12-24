@@ -12,7 +12,7 @@ SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 # Function to terminate processes safely on error
 cleanup() {
     echo "Error detected. Cleaning up..."
-    kill -TERM -"$SIM_PID" -"$NAUTILUS_PID" -"$AUTOPILOT_PID" -"$OP_MODE_PID" || true
+    kill -TERM -"$SIM_PID" -"$NAUTILUS_PID" -"$AUTOPILOT_PID" || true
     exit 1
 }
 trap cleanup ERR
@@ -85,16 +85,15 @@ sleep 5
 
 # Send waypoint goal
 echo "Sending goal"
-python3 "$SCRIPT_DIR/send_goal.py"
-
-if [ $? -ne 0 ]; then
-    echo "Test failed: Drone did not reach goal."
-    exit 1
-else
+if timeout 300s python3 "$SCRIPT_DIR/send_goal.py"; then
     echo "Test passed: Drone reached goal."
+else
+    echo "Test failed: Drone did not reach goal."
+    kill -TERM -"$SIM_PID" -"$NAUTILUS_PID" -"$AUTOPILOT_PID" -"$BAG_PID" || true
+    exit 1
 fi
 
 # Terminate processes
-kill -TERM -"$SIM_PID" -"$NAUTILUS_PID" -"$AUTOPILOT_PID" -"$BAG_PID" -"$OP_MODE_PID"
+kill -TERM -"$SIM_PID" -"$NAUTILUS_PID" -"$AUTOPILOT_PID" -"$BAG_PID"
 
 echo "Test completed successfully."
