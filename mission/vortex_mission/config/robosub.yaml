@@ -1,0 +1,175 @@
+# The RoboSub 2026 mission: the vehicle, what the props look like, and the
+# tasks. Distances in metres, depth positive down (NED).
+
+vehicle:
+  speed: 0.3                 # [m/s] cruise, for time estimates
+  turn_rate_deg: 20          # [deg/s] same
+  stuck_s: 20.0              # a move that gets no closer for this long has failed
+  pos_tol: 0.25
+  yaw_tol: 0.15
+  size: [0.90, 0.725, 0.50]  # length, width, height
+  clearance: 0.12            # extra space kept around props
+  min_depth: 0.4             # never closer to the surface, except to surface
+  max_depth: 3.5
+  view_altitude: 1.6         # height above things on the floor to look at them from
+  cameras:
+    front: {hfov_deg: 90, vfov_deg: 65, offset: [0.375, 0.0, -0.038]}
+    down: {hfov_deg: 70, vfov_deg: 55, offset: [0.298, -0.158, 0.161]}
+  # offset: where the tool sits (x forward, y right, z down). line_up: where to
+  # come from, seen from the place it is used. sink: falls sink * distance^2 on
+  # its way. count: how many shots. Measure these: 5 cm wrong is a miss.
+  tools:
+    torpedo: {offset: [0.533, 0.028, 0.116], line_up: [-0.5, 0.0, 0.0], radius: 0.02, sink: 0.06, count: 2}
+    dropper: {offset: [0.0, 0.0, 0.20], line_up: [0.0, 0.0, -0.3], count: 2}
+
+world:
+  min_hits: 3                # detections before a thing is trusted
+  tentative_s: 3.0           # untrusted things not seen for this long are dropped
+  wander_m2_per_s: 0.0004    # how fast an estimate goes stale (odometry drift)
+  measured_std_m: 0.12       # good enough to act on
+  map_sigma_m: 1.0           # how wrong the map is for each prop
+  start_sigma_m: 0.5         # ... for where we start
+  turn_sigma_deg: 5.0        # ... and for the way we face
+  stray: 0.1                 # chance that the map is all wrong about a prop
+
+moves:
+  motion: waypoints          # path: a smooth path straight to the controller, needs velocity feedforward (sim only so far)
+  before_m: 1.5              # stand this far in front of an opening before going through
+  after_m: 1.2
+  run_out_m: 0.6             # waypoints only: aim this much further, so it does not brake in the opening
+  pass_tol_m: 0.35
+  aim_std_m: 0.008           # look from close up until it is known this well (10 s at most)
+  aim_miss_m: 0.01           # act when this close, slowly opening up to what the target has room for
+  aim_max_s: 20.0            # not there by now: line up again
+
+# What the detector can report: LandmarkType / LandmarkSubtype -> a name.
+# kind: classes that are the same sort of thing with another label. vote: how
+# much one detection says about the label. solid: radius to keep clear of.
+classes:
+  gate_search_rescue: {type: 6, subtype: [1], kind: gate_sign}
+  gate_survey_repair: {type: 6, subtype: [2], kind: gate_sign}
+  pole_red: {type: 7, subtype: [2], kind: pole, solid: 0.03}
+  pole_white: {type: 7, subtype: [1], kind: pole, solid: 0.03}
+  torpedo_board: {type: 8, subtype: [1]}
+  torpedo_large: {type: 8, subtype: [2, 3], kind: hole, radius: 0.067}
+  torpedo_small: {type: 8, subtype: [4, 5], kind: hole, radius: 0.053}
+  bin_search_rescue: {type: 9, subtype: [1], kind: bin, camera: down}
+  bin_survey_repair: {type: 9, subtype: [2], kind: bin, camera: down}
+  bin_unknown: {type: 9, subtype: [3], kind: bin, camera: down, vote: 0.1}
+  octagon: {type: 12, subtype: [1]}
+  octagon_survey_repair_two: {type: 12, subtype: [2]}
+  octagon_search_rescue_two: {type: 12, subtype: [3]}
+  octagon_search_rescue_one: {type: 12, subtype: [4]}
+  octagon_survey_repair_one: {type: 12, subtype: [5]}
+  pinger_deploy: {type: 13, subtype: [1]}
+  pinger_restore: {type: 13, subtype: [2]}
+
+# The shape of each prop, from the handbook or a tape measure. parts: class (or
+# kind, when any label can be there): where it sits in the prop's own frame,
+# x through the prop, y to the right, z down. It does not matter which way round
+# the prop stands in the pool; mirror: it also comes with left and right swapped.
+# solid: posts, [x, y]. solid_top: how high they reach, all the way up without it. needs: not this prop without these. view_m: how far
+# away to look from. sees_m: how far away it is surely seen. count: how many
+# there are. spread_m: how far they reach from the point on the map.
+props:
+  gate:
+    parts: {gate_search_rescue: [0, -0.75, 0], gate_survey_repair: [0, 0.75, 0]}
+    solid: [[0, -1.5], [0, 0], [0, 1.5]]
+    solid_radius: 0.08
+    view_m: 3.0
+    sees_m: 7.0
+  slalom:
+    count: 3
+    parts: {pole_red: [0, 0, 0], pole_white: [[0, -1.5, 0], [0, 1.5, 0]]}
+    needs: [pole_red]
+    solid: [[0, -1.5], [0, 0], [0, 1.5]]
+    solid_radius: 0.03
+    sees_m: 5.0
+    spread_m: 4.0
+  bins:
+    # around a pipeline that is higher at one end
+    parts:
+      bin: [[0.29, -0.33, -0.08], [0.52, 0.18, -0.20], [-0.55, -0.16, 0.16], [-0.26, 0.32, 0.12]]
+    solid: [[0, 0]]
+    solid_radius: 0.8
+    solid_top: -0.4          # higher than this is free, that is where we drop from
+  torpedo:
+    parts:
+      torpedo_board: [0, 0, 0]
+      torpedo_large: [[0, 0.22, -0.06], [0, -0.23, 0.23]]
+      torpedo_small: [[0, 0, -0.20], [0, 0, 0.20]]
+    mirror: true
+    one_sided: true          # search from all sides, there is nothing to see from behind
+    solid: [[0, -0.4], [0, 0], [0, 0.4]]
+    solid_radius: 0.15
+  octagon:
+    parts: {octagon: [0, 0, 0]}
+    view_m: 3.0
+
+mission:
+  role: search_rescue        # or survey_repair, fills in {role}
+  time_limit_s: 900
+  start_depth: 1.0
+  points_per_minute: 100     # what a minute left over is worth ...
+  time_pays_after: [[slalom], [bins, torpedo], [octagon]]  # ... once one of each of these is done
+  random_pinger: false       # true: the pinger that is heard comes first
+
+# What to do. The order here means nothing: the director picks the next task by
+# points, chance and time, again after every task.
+# points: at most, handbook 4.2.1. seconds: about how long it takes once there.
+# chance: that it works. after: only once these are tried. last: ends the run.
+tasks:
+  gate:
+    run: pass_gate
+    prop: gate
+    points: 1500
+    seconds: 70
+    through: ["gate_{role}", gate_search_rescue, gate_survey_repair]
+    under: 0.75              # go through this far below the signs, they hang from the top bar
+    spin: 2                  # turns, for style
+  slalom:
+    run: pass_rows
+    prop: slalom
+    points: 1800
+    seconds: 60
+    after: [gate]
+    aside: 0.75              # from the red pole to the middle of the gap
+    keep: divider            # pass on the side the gate divider was on
+  bins:
+    run: drop
+    prop: bins
+    points: 1100
+    seconds: 60
+    after: [gate]
+    tool: dropper
+    into: ["bin_{role}"]
+    height: 0.7              # tool above the bin
+  torpedo:
+    run: shoot
+    prop: torpedo
+    pinger: pinger_deploy
+    points: 1650
+    seconds: 60
+    after: [gate]
+    tool: torpedo
+    openings: [torpedo_large, torpedo_small]
+    distance: 0.5            # tube to board
+  octagon:
+    run: surface
+    prop: octagon
+    pinger: pinger_restore
+    points: 1200
+    seconds: 45
+    after: [gate]
+    depth_under: 0.7         # between the frame and the table under it
+    face: ["octagon_{role}_one", "octagon_{role}_two"]
+  home:
+    run: pass_gate
+    prop: gate
+    points: 300
+    seconds: 30
+    after: [gate]
+    last: true
+    homeward: true
+    under: 0.75
+    through: ["gate_{role}", gate_search_rescue, gate_survey_repair]

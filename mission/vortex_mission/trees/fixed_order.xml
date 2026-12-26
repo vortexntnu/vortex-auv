@@ -1,0 +1,98 @@
+<root BTCPP_format="4" main_tree_to_execute="Mission">
+  <include path="tasks.xml"/>
+  <!-- A fixed order, everything gets two tries. -->
+  <BehaviorTree ID="Mission">
+    <Sequence>
+      <Dive/>
+      <ForceSuccess>
+        <RetryUntilSuccessful num_attempts="2">
+          <Sequence>
+            <TimeLeft seconds="150"/>
+            <StartTask task="gate"/>
+            <Fallback>
+              <Sequence>
+                <SubTree ID="PassGate"/>
+                <TaskDone/>
+              </Sequence>
+              <TaskFailed/>
+            </Fallback>
+          </Sequence>
+        </RetryUntilSuccessful>
+      </ForceSuccess>
+      <ForceSuccess>
+        <RetryUntilSuccessful num_attempts="2">
+          <Sequence>
+            <TimeLeft seconds="150"/>
+            <StartTask task="slalom"/>
+            <Fallback>
+              <Sequence>
+                <SubTree ID="PassRows"/>
+                <TaskDone/>
+              </Sequence>
+              <TaskFailed/>
+            </Fallback>
+          </Sequence>
+        </RetryUntilSuccessful>
+      </ForceSuccess>
+      <ForceSuccess>
+        <RetryUntilSuccessful num_attempts="2">
+          <Sequence>
+            <TimeLeft seconds="150"/>
+            <StartTask task="bins"/>
+            <Fallback>
+              <Sequence>
+                <SubTree ID="Drop"/>
+                <TaskDone/>
+              </Sequence>
+              <TaskFailed/>
+            </Fallback>
+          </Sequence>
+        </RetryUntilSuccessful>
+      </ForceSuccess>
+      <ForceSuccess>
+        <RetryUntilSuccessful num_attempts="2">
+          <Sequence>
+            <TimeLeft seconds="150"/>
+            <StartTask task="torpedo"/>
+            <Fallback>
+              <Sequence>
+                <SubTree ID="Shoot"/>
+                <TaskDone/>
+              </Sequence>
+              <TaskFailed/>
+            </Fallback>
+          </Sequence>
+        </RetryUntilSuccessful>
+      </ForceSuccess>
+      <ForceSuccess>
+        <RetryUntilSuccessful num_attempts="2">
+          <Sequence>
+            <TimeLeft seconds="150"/>
+            <StartTask task="octagon"/>
+            <Fallback>
+              <Sequence>
+                <SubTree ID="Surface"/>
+                <TaskDone/>
+              </Sequence>
+              <TaskFailed/>
+            </Fallback>
+          </Sequence>
+        </RetryUntilSuccessful>
+      </ForceSuccess>
+      <ForceSuccess>
+        <RetryUntilSuccessful num_attempts="2">
+          <Sequence>
+            <StartTask task="home"/>
+            <Fallback>
+              <Sequence>
+                <SubTree ID="PassGate"/>
+                <TaskDone/>
+              </Sequence>
+              <TaskFailed/>
+            </Fallback>
+          </Sequence>
+        </RetryUntilSuccessful>
+      </ForceSuccess>
+    </Sequence>
+  </BehaviorTree>
+</root>

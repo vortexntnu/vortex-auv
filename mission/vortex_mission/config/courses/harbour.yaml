@@ -1,0 +1,10 @@
+# An inspection in a harbour: the panel comes first, one long row of piles with
+# wide gaps, five boxes in the far corner. No roles on the entrance.
+pool_depth: 3.0
+roles: [valve, cable]
+elements:
+  - {kind: opening, name: entrance, at: [3.5, 1], yaw_deg: -25, widths: [2.0], labels: [any], top: 0.8}
+  - {kind: board, name: panel, at: [8, -4], yaw_deg: -50, depth: 1.7, holes: [[0.0, -0.25, 0.10], [0.25, 0.2, 0.08], [-0.25, 0.2, 0.06]]}
+  - {kind: rows, name: piles, at: [14, -2], yaw_deg: 60, rows: 5, gap: 1.8, spacing: 1.9, turn_deg: 8, pass: right}
+  - {kind: targets, name: crates, at: [12, 12], yaw_deg: 40, labels: [cable, valve, cable, valve, cable]}
+  - {kind: zone, name: dock, at: [3, 9], radius: 1.6, images: [valve_1, cable_1]}

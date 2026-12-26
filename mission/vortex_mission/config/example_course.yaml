@@ -1,0 +1,11 @@
+# A made-up course, to try things on. x is ahead of the start, y to the right,
+# yaw_deg the way an element faces (0: straight ahead). Metres.
+pool_depth: 2.1
+roles: [red_cross, wrench]
+elements:
+  - {kind: opening, name: gate, at: [4, 0], yaw_deg: 10, widths: [1.5, 1.5], labels: [wrench, red_cross]}
+  - {kind: targets, name: bins, at: [8, 4], labels: [red_cross, wrench, wrench]}
+  - {kind: rows, name: slalom, at: [13, 2], yaw_deg: -45, rows: 4, gap: 1.4, spacing: 2.3, turn_deg: 10}
+  # holes: [to the right of the middle, below the middle, radius], largest first
+  - {kind: board, name: torpedo, at: [16, -9], yaw_deg: -60, depth: 1.2, holes: [[-0.2, 0.0, 0.11], [0.2, 0.1, 0.07]]}
+  - {kind: zone, name: ring, at: [8, -7], radius: 1.3, images: [red_cross_1, wrench_1]}

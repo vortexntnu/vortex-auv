@@ -1,0 +1,6 @@
+extend = "../../ruff.toml"
+
+[lint.per-file-ignores]
+# Matrices keep their capital letters, and docstrings may run over two lines.
+"*.py" = ["N802", "N803", "N806", "D205", "D415"]
+"sim/ev.py" = ["S110", "S112"]  # a frame that is not there yet is skipped

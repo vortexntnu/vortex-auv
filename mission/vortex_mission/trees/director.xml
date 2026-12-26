@@ -1,0 +1,32 @@
+<root BTCPP_format="4" main_tree_to_execute="Mission">
+  <include path="tasks.xml"/>
+  <!-- The director picks the task, the tree does it. -->
+  <BehaviorTree ID="Mission">
+    <Sequence>
+      <Dive/>
+      <Repeat num_cycles="-1">
+        <Sequence>
+          <PickTask run="{run}"/>
+          <ForceSuccess>
+            <Fallback>
+              <Sequence>
+                <Switch6 variable="{run}" case_1="search" case_2="pass_gate" case_3="pass_rows"
+                         case_4="drop" case_5="shoot" case_6="surface">
+                  <Search/>
+                  <SubTree ID="PassGate"/>
+                  <SubTree ID="PassRows"/>
+                  <SubTree ID="Drop"/>
+                  <SubTree ID="Shoot"/>
+                  <SubTree ID="Surface"/>
+                  <RunTask/>
+                </Switch6>
+                <TaskDone/>
+              </Sequence>
+              <TaskFailed/>
+            </Fallback>
+          </ForceSuccess>
+        </Sequence>
+      </Repeat>
+    </Sequence>
+  </BehaviorTree>
+</root>

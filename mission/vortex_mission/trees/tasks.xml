@@ -1,0 +1,69 @@
+<root BTCPP_format="4">
+  <!-- The tasks, step by step. The steps are in src/tasks.cpp.
+       A round costs nothing once there is nothing left, so 20 is just more than enough. -->
+  <BehaviorTree ID="PassGate">
+    <Sequence>
+      <Find/>
+      <LookAt/>
+      <NoteDivider/>
+      <Spin/>
+      <GoThrough/>
+    </Sequence>
+  </BehaviorTree>
+
+  <BehaviorTree ID="PassRows">
+    <Sequence>
+      <StartRows/>
+      <Repeat num_cycles="20">
+        <Fallback>
+          <Inverter><RowsLeft/></Inverter>
+          <Sequence>
+            <FindRow/>
+            <LookAtRow/>
+            <PassRow/>
+          </Sequence>
+        </Fallback>
+      </Repeat>
+    </Sequence>
+  </BehaviorTree>
+
+  <BehaviorTree ID="Drop">
+    <Sequence>
+      <Find/>
+      <LookAt/>
+      <ReadLabels/>
+      <Repeat num_cycles="20">
+        <Fallback>
+          <Inverter><DropsLeft/></Inverter>
+          <Sequence>
+            <ChooseBin/>
+            <DropInto/>
+          </Sequence>
+        </Fallback>
+      </Repeat>
+    </Sequence>
+  </BehaviorTree>
+
+  <BehaviorTree ID="Shoot">
+    <Sequence>
+      <Find/>
+      <LookAt/>
+      <Repeat num_cycles="20">
+        <Fallback>
+          <Inverter><ShotsLeft/></Inverter>
+          <Fire/>
+        </Fallback>
+      </Repeat>
+    </Sequence>
+  </BehaviorTree>
+
+  <BehaviorTree ID="Surface">
+    <Sequence>
+      <Find/>
+      <GoInside/>
+      <FaceImage/>
+      <ComeUp/>
+      <Leave/>
+    </Sequence>
+  </BehaviorTree>
+</root>
