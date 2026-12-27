@@ -21,9 +21,24 @@
 #include "spdlog/spdlog.h"
 #include "Eigen/Dense"
 #include "thrust_allocator_auv/thrust_allocator_utils.hpp"
-using rclcpp::ParameterType::PARAMETER_INTEGER;
-using rclcpp::ParameterType::PARAMETER_DOUBLE;
-using rclcpp::ParameterType::PARAMETER_DOUBLE_ARRAY;
+
+namespace {
+
+/** @brief Declares a parameter that must be set in the config files and returns its value.
+    @throws rclcpp::exceptions::InvalidParameterTypeException with the parameter name if it is missing or has the wrong type
+*/
+template <typename T>
+T declare_required_parameter(rclcpp_lifecycle::LifecycleNode& node, const std::string& name) {
+    try {
+        return node.declare_parameter<T>(name);
+    } catch (const rclcpp::ParameterTypeException& e) {
+        // The rclcpp message for a missing parameter does not include the name
+        throw rclcpp::exceptions::InvalidParameterTypeException(name, e.what());
+    }
+}
+
+}  // namespace
+
 auto start_message{R"(
  __     __   _             _   _             ____             _              _  _            
  \ \   / /__| | ___   ___ (_) | |_ _   _    / ___|___  _ __  | |_ _ __ ___  | || |  ___ _ __ 
@@ -101,16 +116,13 @@ void Velocity_node::odometry_callback(
 
 void Velocity_node::get_new_parameters() {
     // topics
-    this->declare_parameter<std::string>("topics.wrench_input");
-    node_settings.topic_thrust = this->get_parameter("topics.wrench_input").as_string();
-    this->declare_parameter<std::string>("topics.guidance.los");
-    node_settings.topic_guidance = this->get_parameter("topics.guidance.los").as_string();
-    this->declare_parameter<std::string>("topics.odom");
-    node_settings.topic_odometry = this->get_parameter("topics.odom").as_string();
+    node_settings.topic_thrust = declare_required_parameter<std::string>(*this, "topics.wrench_input");
+    node_settings.topic_guidance = declare_required_parameter<std::string>(*this, "topics.guidance.los");
+    node_settings.topic_odometry = declare_required_parameter<std::string>(*this, "topics.odom");
     
     // Control manager settings
-    this->declare_parameter<int>("Control_manager_settings.publish_rate");
-    this->declare_parameter<int>("Control_manager_settings.controller_type");
+    declare_required_parameter<int>(*this, "Control_manager_settings.publish_rate");
+    declare_required_parameter<int>(*this, "Control_manager_settings.controller_type");
     this->declare_parameter<bool>("Control_manager_settings.anti_overshoot", true);
 
     //Node settings
@@ -119,18 +131,18 @@ void Velocity_node::get_new_parameters() {
     this->declare_parameter<bool>("Node_settings.odometry_dropout_guard", true);
     
     // PID Params
-    this->declare_parameter<std::vector<double>>("3DOF_PID_params.surge");
-    this->declare_parameter<std::vector<double>>("3DOF_PID_params.pitch");
-    this->declare_parameter<std::vector<double>>("3DOF_PID_params.yaw");
+    declare_required_parameter<std::vector<double>>(*this, "3DOF_PID_params.surge");
+    declare_required_parameter<std::vector<double>>(*this, "3DOF_PID_params.pitch");
+    declare_required_parameter<std::vector<double>>(*this, "3DOF_PID_params.yaw");
 
     // LQR Parameters
-    this->declare_parameter<std::vector<double>>("LQR_params.Q");
-    this->declare_parameter<std::vector<double>>("LQR_params.R");
-    this->declare_parameter<std::vector<double>>("physical.mass_matrix");
+    declare_required_parameter<std::vector<double>>(*this, "LQR_params.Q");
+    declare_required_parameter<std::vector<double>>(*this, "LQR_params.R");
+    declare_required_parameter<std::vector<double>>(*this, "physical.mass_matrix");
 
     // D
-    this->declare_parameter<std::vector<double>>("dampening_matrix_low");
-    this->declare_parameter<std::vector<double>>("dampening_matrix_high");
+    declare_required_parameter<std::vector<double>>(*this, "dampening_matrix_low");
+    declare_required_parameter<std::vector<double>>(*this, "dampening_matrix_high");
     
 }
 void Velocity_node::initialize_controllers() {
@@ -145,35 +157,26 @@ void Velocity_node::initialize_controllers() {
     //Initialize control manager parameters
     controller_params control_params;
     control_params.num_dimensions =
-        this->declare_parameter("propulsion.dimensions.num", PARAMETER_INTEGER)
-            .get<int>();
+        declare_required_parameter<int>(*this, "propulsion.dimensions.num");
     control_params.num_thrusters =
-        this->declare_parameter("propulsion.thrusters.num", PARAMETER_INTEGER)
-            .get<int>();
+        declare_required_parameter<int>(*this, "propulsion.thrusters.num");
     Eigen::MatrixXd thruster_position_ = double_array_to_eigen_matrix(
-        this->declare_parameter("propulsion.thrusters.thruster_position", PARAMETER_DOUBLE_ARRAY)
-            .get<std::vector<double>>(),
+        declare_required_parameter<std::vector<double>>(*this, "propulsion.thrusters.thruster_position"),
         control_params.num_dimensions, control_params.num_thrusters);
     Eigen::MatrixXd thruster_force_direction_ = double_array_to_eigen_matrix(
-        this->declare_parameter("propulsion.thrusters.thruster_force_direction", PARAMETER_DOUBLE_ARRAY)
-            .get<std::vector<double>>(),
+        declare_required_parameter<std::vector<double>>(*this, "propulsion.thrusters.thruster_force_direction"),
         control_params.num_dimensions, control_params.num_thrusters);
     Eigen::Vector3d center_of_mass_ = double_array_to_eigen_vector3d(
-        this->declare_parameter("physical.center_of_mass", PARAMETER_DOUBLE_ARRAY)
-            .get<std::vector<double>>());
+        declare_required_parameter<std::vector<double>>(*this, "physical.center_of_mass"));
     Eigen::MatrixXd thrust_configuration_ =  vortex::utils::math::build_thrust_configuration_matrix(
             thruster_force_direction_, thruster_position_, center_of_mass_);
     control_params.thruster_position = thruster_position_;
     control_params.thruster_force_direction = thruster_force_direction_;
     control_params.center_of_mass = center_of_mass_;
     control_params.min_thrust =
-        this->declare_parameter("propulsion.thrusters.constraints.min_force",
-                                PARAMETER_DOUBLE)
-            .get<double>();
+        declare_required_parameter<double>(*this, "propulsion.thrusters.constraints.min_force");
     control_params.max_thrust =
-        this->declare_parameter("propulsion.thrusters.constraints.max_force",
-                                PARAMETER_DOUBLE)
-            .get<double>();
+        declare_required_parameter<double>(*this, "propulsion.thrusters.constraints.max_force");
     
     auto control_type = this->get_parameter("Control_manager_settings.controller_type").as_int();
     auto anti_overshoot = this->get_parameter("Control_manager_settings.anti_overshoot").as_bool();
