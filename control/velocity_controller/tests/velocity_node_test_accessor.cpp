@@ -1,6 +1,9 @@
 #include <gtest/gtest.h>
 #include <algorithm>
 #include <lifecycle_msgs/msg/state.hpp>
+#include <memory>
+#include <string>
+#include <vector>
 #include "velocity_controller/velocity_controller_ros.hpp"
 #include "velocity_controller/tests/velocity_node_test_accessor.hpp"
 
@@ -80,31 +83,28 @@ public:
 
 // ---------- Parameter-lasting ----------
 
-TEST(VelocityNodeParameterTest, MissingRequiredParameterThrowsOnConstruction) {
-    // Regresjonstest for den opprinnelige feilen fra starten av denne samtalen:
-    // en manglende påkrevd parameter (her: thruster_position) skal kaste en
-    // klar exception fra selve konstruktøren, ikke krasje mystisk senere.
-    auto overrides = make_full_parameter_overrides();
-    overrides.erase(std::remove_if(overrides.begin(), overrides.end(),
-        [](const rclcpp::Parameter& p) {
-            return p.get_name() == "propulsion.thrusters.thruster_position";
-        }), overrides.end());
+TEST(VelocityNodeParameterTest, MissingRequiredParameterIsNamedInError) {
+    const std::vector<std::string> optional = {
+        "Control_manager_settings.anti_overshoot", "Node_settings.auto_start",
+        "Node_settings.reset_on_new_ref", "Node_settings.odometry_dropout_guard"};
 
-    EXPECT_THROW(
-        { Velocity_node node(make_node_options(overrides)); },
-        rclcpp::ParameterTypeException);
-}
-
-TEST(VelocityNodeParameterTest, MissingTopicParameterThrowsOnConstruction) {
-    auto overrides = make_full_parameter_overrides();
-    overrides.erase(std::remove_if(overrides.begin(), overrides.end(),
-        [](const rclcpp::Parameter& p) {
-            return p.get_name() == "topics.wrench_input";
-        }), overrides.end());
-
-    EXPECT_THROW(
-        { Velocity_node node(make_node_options(overrides)); },
-        rclcpp::ParameterTypeException);
+    const auto all = make_full_parameter_overrides();
+    for (const auto& removed : all) {
+        const std::string name = removed.get_name();
+        if (std::find(optional.begin(), optional.end(), name) != optional.end()) {
+            continue;
+        }
+        SCOPED_TRACE(name);
+        auto overrides = all;
+        overrides.erase(std::remove_if(overrides.begin(), overrides.end(),
+            [&name](const rclcpp::Parameter& p) { return p.get_name() == name; }), overrides.end());
+        try {
+            Velocity_node node(make_node_options(overrides));
+            ADD_FAILURE() << "The node started without a required parameter";
+        } catch (const rclcpp::exceptions::InvalidParameterTypeException& e) {
+            EXPECT_NE(std::string(e.what()).find("'" + name + "'"), std::string::npos) << e.what();
+        }
+    }
 }
 
 TEST(VelocityNodeParameterTest, CompleteValidParametersConstructWithoutThrowing) {
@@ -158,11 +158,7 @@ TEST_F(VelocityNodeLifecycleTest, ShutdownFromUnconfiguredSucceeds) {
     EXPECT_EQ(result.id(), lifecycle_msgs::msg::State::PRIMARY_STATE_FINALIZED);
 }
 
-// ---------- guidance_callback: reset-terskler ----------
-// NB: disse verifiserer KUN at guidance_values faktisk oppdateres riktig
-// (observerbart via accessor). Selve reset_controllers()-kallet inn i
-// control_manager_ptr er ikke direkte observerbart herfra uten en egen
-// spy/mock på control_manager - se forslag under testene.
+// ---------- guidance_callback ----------
 
 class VelocityNodeGuidanceCallbackTest : public ::testing::Test {
 protected:
@@ -183,33 +179,110 @@ TEST_F(VelocityNodeGuidanceCallbackTest, GuidanceValuesUpdateCorrectly) {
     EXPECT_DOUBLE_EQ(guidance.yaw, 0.7);
 }
 
-TEST_F(VelocityNodeGuidanceCallbackTest, SmallSurgeStepDoesNotCrashAndUpdatesValue) {
-    // Fanger opp abs()-bugen indirekte: en liten men over-terskel endring
-    // (0.15 > 0.1) skal trigge reset_controllers(1) i produksjonskoden.
-    // Uten direkte spy på control_manager kan vi ikke bevise at reset ble
-    // kalt, men vi kan bevise at selve sammenligningen ikke krasjer og at
-    // verdien oppdateres korrekt uavhengig av trunkeringsbugen.
-    auto msg1 = std::make_shared<vortex_msgs::msg::LOSGuidance>();
-    msg1->surge = 0.0;
-    VelocityNodeTestAccessor::guidance_callback(node, msg1);
+// ---------- guidance_callback: controller reset on large reference steps ----------
 
-    auto msg2 = std::make_shared<vortex_msgs::msg::LOSGuidance>();
-    msg2->surge = 0.15;  // differanse 0.15, over terskel 0.1
-    VelocityNodeTestAccessor::guidance_callback(node, msg2);
+enum class Axis { surge, pitch, yaw };
 
-    const auto& guidance = VelocityNodeTestAccessor::get_guidance_values(node);
-    EXPECT_DOUBLE_EQ(guidance.surge, 0.15);
+struct ReferenceStepCase {
+    const char* name;
+    Axis axis;
+    double step;
+    bool reset_on_new_ref;
+    bool expect_reset;
+};
+
+class VelocityNodeReferenceStepTest : public ::testing::TestWithParam<ReferenceStepCase> {
+protected:
+    static constexpr double kError = 0.05;
+
+    // Runs one control step where the reference is kError above the state, so
+    // the error is the same before and after a reference step. The only thing
+    // that can then lower the output is a controller reset.
+    static double run_step(Velocity_node& node, Axis axis, double reference) {
+        auto guidance = std::make_shared<vortex_msgs::msg::LOSGuidance>();
+        auto odom = std::make_shared<nav_msgs::msg::Odometry>();
+        const double measured = reference - kError;
+        double pitch = 0.0, yaw = 0.0;
+        switch (axis) {
+            case Axis::surge:
+                guidance->surge = reference;
+                odom->twist.twist.linear.x = measured;
+                break;
+            case Axis::pitch:
+                guidance->pitch = reference;
+                pitch = measured;
+                break;
+            case Axis::yaw:
+                guidance->yaw = reference;
+                yaw = measured;
+                break;
+        }
+        odom->pose.pose.orientation = euler_angle_to_quaternion(0.0, pitch, yaw);
+        VelocityNodeTestAccessor::odometry_callback(node, odom);
+        VelocityNodeTestAccessor::guidance_callback(node, guidance);
+        VelocityNodeTestAccessor::publish_thrust(node);
+
+        const auto& wrench = VelocityNodeTestAccessor::get_thrust_out(node).wrench;
+        switch (axis) {
+            case Axis::surge: return wrench.force.x;
+            case Axis::pitch: return wrench.torque.y;
+            default: return wrench.torque.z;
+        }
+    }
+};
+
+TEST_P(VelocityNodeReferenceStepTest, ResetsOnlyOnLargeSteps) {
+    const auto& c = GetParam();
+    auto overrides = make_full_parameter_overrides();
+    for (auto& p : overrides) {
+        if (p.get_name() == "Node_settings.reset_on_new_ref") {
+            p = rclcpp::Parameter(p.get_name(), c.reset_on_new_ref);
+        }
+    }
+    Velocity_node node{make_node_options(overrides)};
+    node.configure();
+    node.activate();
+
+    const double first = run_step(node, c.axis, 0.0);
+    double before = first;
+    for (int i = 0; i < 10; i++) {
+        before = run_step(node, c.axis, 0.0);
+    }
+    const double after = run_step(node, c.axis, c.step);
+
+    ASSERT_GT(first, 0.0);
+    if (c.expect_reset) {
+        EXPECT_NEAR(after, first, 1e-6);  // same output as a newly started controller
+    } else {
+        EXPECT_GT(after, before);  // the integral keeps growing
+    }
 }
+
+// The limits are 0.1 for surge and pi/4 (0.785) for pitch and yaw
+INSTANTIATE_TEST_SUITE_P(
+    Thresholds, VelocityNodeReferenceStepTest,
+    ::testing::Values(
+        ReferenceStepCase{"SurgeBelowLimit", Axis::surge, 0.09, true, false},
+        ReferenceStepCase{"SurgeAboveLimit", Axis::surge, 0.11, true, true},
+        ReferenceStepCase{"SurgeNegativeStep", Axis::surge, -0.11, true, true},
+        ReferenceStepCase{"PitchBelowLimit", Axis::pitch, 0.75, true, false},
+        ReferenceStepCase{"PitchAboveLimit", Axis::pitch, 0.82, true, true},
+        ReferenceStepCase{"YawBelowLimit", Axis::yaw, 0.75, true, false},
+        ReferenceStepCase{"YawAboveLimit", Axis::yaw, 0.82, true, true},
+        ReferenceStepCase{"SurgeResetDisabled", Axis::surge, 0.5, false, false}),
+    [](const auto& info) { return std::string(info.param.name); });
 
 // ---------- odometry_callback ----------
 
 TEST_F(VelocityNodeGuidanceCallbackTest, OdometryCallbackResetsPublishCounter) {
-    // Simuler at publish_counter har talt opp
-    // (krever at accessoren evt. også kan SETTE denne for testformål,
-    // eller at vi kaller publish_thrust() flere ganger uten odometry -
-    // se dropout-testen under for det mønsteret)
-    auto odom = std::make_shared<nav_msgs::msg::Odometry>();
-    VelocityNodeTestAccessor::odometry_callback(node, odom);
+    node.configure();
+    node.activate();
+    for (int i = 0; i < 5; ++i) {
+        VelocityNodeTestAccessor::publish_thrust(node);
+    }
+    ASSERT_EQ(VelocityNodeTestAccessor::get_publish_counter(node), 5);
+
+    VelocityNodeTestAccessor::odometry_callback(node, std::make_shared<nav_msgs::msg::Odometry>());
     EXPECT_EQ(VelocityNodeTestAccessor::get_publish_counter(node), 0);
 }
 

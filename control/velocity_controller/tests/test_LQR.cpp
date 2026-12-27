@@ -159,24 +159,42 @@ TEST_F(LQRIntegralTest, ResetClearsOnlySelectedIntegral) {
     expect_integrals(0.0, 0.0, 0.0);
 }
 
-// ---------- linearize(): fanger opp setZero()-bugen ----------
-// Disse to testene beskriver ØNSKET oppførsel (spec). De vil FEILE mot
-// dagens kode fordi A.setZero() kalles etter at D_-blokken settes inn,
-// og dermed alltid visker den ut. Behold som regresjonsmål for fiksen.
+// ---------- linearize() ----------
 
-TEST(LQRLinearizeTest, DampingBlockIsPreservedInOutput) {
-    controller_params cp = make_dummy_controller_params();
-    LQR_params params = make_valid_lqr_params();
-    LQRController lqr(params, cp);
+TEST(LQRLinearizeTest, MatchesExpectedStateMatrix) {
+    LQRController lqr(make_valid_lqr_params(), make_dummy_controller_params());
 
     State state{};
-    state.pitch_rate = 0.5;  // gir ikke-null Coriolis-bidrag
-    state.yaw_rate = 0.3;
+    state.sway = 0.4;
+    state.heave = 0.2;
+    state.roll_rate = 0.5;
 
-    // NB: linearize() er privat - eksponer via en friend-test, en public
-    // test-only wrapper, eller flytt testen til å verifisere indirekte
-    // gjennom calculate_thrust sitt resultat. Anbefaler sistnevnte for å
-    // unngå å endre access-nivå kun for test.
+    // Values from make_valid_lqr_params()
+    const double m = 30.0, Ixx = 2.0, Iyy = 3.0, Izz = 4.0;
+    const double d_surge = 104.0, d_pitch = 46.0, d_yaw = 46.0;
+    const double v = state.sway, w = state.heave, p = state.roll_rate;
+
+    // States: surge, pitch, yaw, pitch rate, yaw rate, integrals of surge, pitch and yaw
+    Eigen::Matrix<double, 8, 8> expected = Eigen::Matrix<double, 8, 8>::Zero();
+    // Damping
+    expected(0, 0) = -d_surge / m;
+    expected(3, 3) = -d_pitch / Iyy;
+    expected(4, 4) = -d_yaw / Izz;
+    // Coriolis
+    expected(0, 3) = -w;
+    expected(0, 4) = v;
+    expected(3, 0) = m * w / Iyy;
+    expected(4, 0) = -m * v / Izz;
+    expected(3, 4) = -Ixx * p / Iyy;
+    expected(4, 3) = Ixx * p / Izz;
+    // The angles are the integrals of the rates
+    expected(1, 3) = 1.0;
+    expected(2, 4) = 1.0;
+    // Integral states
+    expected.block<3, 3>(5, 0).setIdentity();
+
+    Eigen::Matrix<double, 8, 8> actual = LQRTestAccessor::linearize(lqr, state);
+    EXPECT_TRUE(actual.isApprox(expected, 1e-9)) << "actual:\n" << actual << "\nexpected:\n" << expected;
 }
 
 // ---------- calculate_thrust: end-to-end ----------

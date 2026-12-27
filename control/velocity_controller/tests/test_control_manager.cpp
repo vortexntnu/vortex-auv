@@ -200,16 +200,27 @@ TEST_F(ControlManagerAntiOvershootTest, AntiOvershootDisabledSurgeNeverScaled) {
 
 // ---------- reset_controllers: delegering med riktig nr ----------
 
-TEST(ControlManagerTest, ResetControllersDelegatesToActiveController) {
+TEST(ControlManagerTest, ResetControllerResetsOnlySelectedAxis) {
     control_manager cm(make_manager_params(1, false));
     cm.initialize_3DOF_controller(make_valid_pid3dof_params());
 
-    Guidance_data guidance{};
-    guidance.surge = 5.0;
+    Guidance_data guidance{0.05, 0.1, 0.0};  // small enough to avoid saturation
     State state{};
-    cm.get_output(guidance, state);  // bygger opp integral i surge-PID
+    auto first = cm.get_output(guidance, state);
+    auto before = first;
+    for (int i = 0; i < 10; i++) {
+        before = cm.get_output(guidance, state);
+    }
 
-    EXPECT_NO_THROW(cm.reset_controller(1));  // skal resette kun surge, ikke krasje
+    cm.reset_controller(1);  // surge only
+    auto after = cm.get_output(guidance, state);
+    EXPECT_NEAR(after.wrench.force.x, first.wrench.force.x, 1e-9);
+    EXPECT_GT(after.wrench.torque.y, before.wrench.torque.y);  // pitch integral is kept
+
+    cm.reset_controllers();
+    after = cm.get_output(guidance, state);
+    EXPECT_NEAR(after.wrench.force.x, first.wrench.force.x, 1e-9);
+    EXPECT_NEAR(after.wrench.torque.y, first.wrench.torque.y, 1e-9);
 }
 
 // ---------- Fallback from LQR to PID ----------
