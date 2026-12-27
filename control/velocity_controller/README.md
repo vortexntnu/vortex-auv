@@ -19,7 +19,6 @@ The LQR controller linearizes the vehicle dynamics around the current state at e
 | `rclcpp` / `rclcpp_lifecycle` | ROS2 node and lifecycle management |
 | `Eigen3` | Matrix math for LQR |
 | `control_toolbox` (`ct::optcon`) | Riccati equation solver for LQR gain |
-| `CasADi` | Used in utilities (NMPC-related) |
 | `vortex_msgs` | Custom guidance message (`LOSGuidance`) |
 | `nav_msgs` | Odometry input |
 | `geometry_msgs` | Thrust output (`WrenchStamped`) |
@@ -135,7 +134,7 @@ u = K * x_error
 //TODO(henrimha): give the riccatti equation
 where `ct::optcon` produces `K` such that this is equivalent to `u = -K * (x - x_ref)`.
 
-If the Riccati solver fails (e.g. due to an unstabilizable operating point), the node automatically falls back to PID and logs an error.
+If the Riccati solver fails (e.g. due to an unstabilizable operating point), the node logs an error and automatically falls back to PID. It stays on PID until the node is restarted.
 
 ### PID
 
