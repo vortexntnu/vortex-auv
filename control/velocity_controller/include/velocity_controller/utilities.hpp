@@ -1,7 +1,6 @@
 #ifndef UTILITIES_HPP_
 #define UTILITIES_HPP_
 #include <Eigen/Dense>
-#include <casadi/casadi.hpp>
 #include <nav_msgs/msg/detail/odometry__struct.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <std_msgs/msg/string.hpp>

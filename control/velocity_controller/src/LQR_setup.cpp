@@ -5,7 +5,6 @@
 #include <rclcpp/logger.hpp>
 #include <std_msgs/msg/string.hpp>
 #include <vector>
-#include <casadi/casadi.hpp>
 #include "ct/optcon/lqr/LQR.hpp"
 #include "velocity_controller/utilities.hpp"
 
@@ -124,8 +123,18 @@ geometry_msgs::msg::WrenchStamped LQRController::calculate_thrust(const State& s
        }
 
     Eigen::Matrix<double, 3, 8> K_l;
-    bool INFO = lqr.compute(Q, R, linearize(state), B, K_l, true, false);
-    if (INFO == 0) valid=false;
+    bool solved = false;
+    try {
+        solved = lqr.compute(Q, R, linearize(state), B, K_l, true, false);
+    } catch (const std::runtime_error& e) {
+        // Thrown by ct::optcon when the Schur decomposition fails
+        RCLCPP_ERROR(rclcpp::get_logger("LQRController"), "%s", e.what());
+    }
+    // The solver can report success and still return NaN/inf gains
+    if (!solved || !K_l.allFinite()) {
+        valid = false;
+        return geometry_msgs::msg::WrenchStamped{};
+    }
     Eigen::Matrix<double, 8, 1> state_error = update_error(error_state, state);
     //TODO:(henrimha) fix how i return the value here
     Eigen::Vector<double,3>u = (K_l * state_error);
@@ -152,13 +161,13 @@ void LQRController::reset_controller(int nr) {
 }
 
 void LQRController::anti_windup(const State& error_state) {
-    if (!saturated[0]){
+    if (saturated[0]){
         integral_error_surge -=error_state.surge * params_.interval;
     }
-    if (!saturated[4]){
+    if (saturated[4]){
         integral_error_pitch -= error_state.pitch * params_.interval;
     }
-    if (!saturated[5]){
+    if (saturated[5]){
         integral_error_yaw -= error_state.yaw * params_.interval;
     }
 

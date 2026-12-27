@@ -1,7 +1,6 @@
 #include "velocity_controller/utilities.hpp"
 #include <Eigen/src/Core/Matrix.h>
 #include <std_msgs/msg/string.h>
-#include <casadi/casadi.hpp>
 #include <geometry_msgs/msg/detail/wrench_stamped__struct.hpp>
 #include <nav_msgs/msg/detail/odometry__struct.hpp>
 #include "Eigen/Dense"

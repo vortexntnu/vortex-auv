@@ -192,10 +192,12 @@ void Velocity_node::initialize_controllers() {
 
     //Initialize LQR controller params
     Eigen::Matrix<double,8,8> Q;
+    Q.setZero();
     std::vector<double> Q_vec = this->get_parameter("LQR_params.Q").as_double_array();
     Q.diagonal()=Eigen::Map<Eigen::VectorXd>(Q_vec.data(), 8);
     std::vector<double> R_vec = this->get_parameter("LQR_params.R").as_double_array();
     Eigen::Matrix<double,3,3> R;
+    R.setZero();
     R.diagonal()=Eigen::Map<Eigen::VectorXd>(R_vec.data(), 3);
     Eigen::Matrix<double,6,6> inertia_matrix = double_array_to_eigen_matrix(this->get_parameter("physical.mass_matrix").as_double_array(),6,6);
     Eigen::Matrix<double,6,6> D_low = double_array_to_eigen_matrix(this->get_parameter("dampening_matrix_low").as_double_array(),6,6);
@@ -256,7 +258,7 @@ Velocity_node::on_deactivate(const rclcpp_lifecycle::State& state) {
     RCLCPP_INFO(get_logger(), "Deactivating...");
     auto ret = LifecycleNode::on_deactivate(state);
     timer_calculation.reset();
-    control_manager_ptr->reset_controller(1);
+    control_manager_ptr->reset_controllers();
     return ret;
 }
 

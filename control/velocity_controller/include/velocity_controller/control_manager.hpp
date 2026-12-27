@@ -7,7 +7,7 @@
 struct control_manager_params{
     int control_type; // 1 3DOF PID, 2 3DOF LQR
     bool anti_overshoot;
-    bool fallback;
+    bool fallback; // Switch permanently to PID if the LQR controller becomes invalid
     control_manager_params(int control_type_val, bool anti_overshoot_val, bool fallback_val)
         : control_type(control_type_val), anti_overshoot(anti_overshoot_val), fallback(fallback_val) {}
     control_manager_params() = default;
@@ -26,6 +26,7 @@ class control_manager{
     bool switch_controller(int nr);
 
     /** @brief Gets the output from the active controller.
+        If the LQR controller fails and fallback is enabled, this switches to PID and returns the PID output.
         @param guidanceState: The current guidance data.
         @param State: The current state of the vehicle.
         @return The calculated thrust output as a WrenchStamped message.

@@ -10,7 +10,7 @@ PID_3DOF::PID_3DOF(PID_3DOF_params params, controller_params controller_params)
     yaw_controller(PID_params(params.yaw,params.dt,tau_max[5],-tau_max[5]))
     {};
 
-geometry_msgs::msg::WrenchStamped PID_3DOF::calculate_thrust(const State& state, const State& error_state) {
+geometry_msgs::msg::WrenchStamped PID_3DOF::calculate_thrust(const State& /*state*/, const State& error_state) {
     geometry_msgs::msg::WrenchStamped u;
     u.wrench.force.set__x(surge_controller.calculate_thrust(error_state.surge));
     u.wrench.torque.set__y(pitch_controller.calculate_thrust(error_state.pitch,error_state.pitch_rate));

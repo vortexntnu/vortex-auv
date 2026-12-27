@@ -25,6 +25,9 @@ public:
     static int get_publish_counter(const Velocity_node& node) {
         return node.publish_counter;
     }
+    static const geometry_msgs::msg::WrenchStamped& get_thrust_out(const Velocity_node& node) {
+        return node.thrust_out;
+    }
     static const control_manager* get_control_manager(const Velocity_node& node) {
         return node.control_manager_ptr.get();
     }
