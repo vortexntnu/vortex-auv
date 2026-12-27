@@ -1,0 +1,3 @@
+{
+  "dependencies": ["ct_core", "ct_optcon"]
+}

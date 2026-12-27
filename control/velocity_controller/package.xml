@@ -20,8 +20,7 @@
   <depend>thrust_allocator_auv</depend>
   <depend>lifecycle_msgs</depend>
   <depend>auv_setup</depend>
-  <depend>ct_core</depend>
-  <depend>ct_optcon</depend>
+  <!-- ct_core and ct_optcon have no rosdep key, so they are listed in colcon.pkg -->
   <depend>vortex_utils_ros</depend>
   <depend>eigen</depend>
   <depend>spdlog</depend>
