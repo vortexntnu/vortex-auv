@@ -1,4 +1,6 @@
 #include <gtest/gtest.h>
+#include <algorithm>
+#include <lifecycle_msgs/msg/state.hpp>
 #include "velocity_controller/velocity_controller_ros.hpp"
 #include "velocity_controller/tests/velocity_node_test_accessor.hpp"
 
@@ -90,7 +92,7 @@ TEST(VelocityNodeParameterTest, MissingRequiredParameterThrowsOnConstruction) {
 
     EXPECT_THROW(
         { Velocity_node node(make_node_options(overrides)); },
-        rclcpp::exceptions::ParameterUninitializedException);
+        rclcpp::ParameterTypeException);
 }
 
 TEST(VelocityNodeParameterTest, MissingTopicParameterThrowsOnConstruction) {
@@ -102,7 +104,7 @@ TEST(VelocityNodeParameterTest, MissingTopicParameterThrowsOnConstruction) {
 
     EXPECT_THROW(
         { Velocity_node node(make_node_options(overrides)); },
-        rclcpp::exceptions::ParameterUninitializedException);
+        rclcpp::ParameterTypeException);
 }
 
 TEST(VelocityNodeParameterTest, CompleteValidParametersConstructWithoutThrowing) {
@@ -214,17 +216,31 @@ TEST_F(VelocityNodeGuidanceCallbackTest, OdometryCallbackResetsPublishCounter) {
 // ---------- publish_thrust: odometry dropout guard ----------
 
 TEST_F(VelocityNodeGuidanceCallbackTest, DropoutGuardTriggersAfter100CallsWithoutOdometry) {
-    // odometry_dropout_guard=true i overrides. publish_thrust() øker
-    // publish_counter hver gang; ved >=100 skal den resette kontrollerne
-    // og IKKE publisere. Vi kan ikke lett fange "ikke publisert" uten en
-    // faktisk subscriber, men vi kan verifisere at publish_counter ikke
-    // vokser videre forbi grensen (indirekte tegn på at guard-grenen tas).
-    for (int i = 0; i < 150; ++i) {
+    // The publisher only exists after configure. The node is never spun, so
+    // the control timer does not add extra calls to publish_thrust().
+    node.configure();
+    node.activate();
+
+    // Zero reference and zero state give zero thrust
+    for (int i = 0; i < 99; ++i) {
         VelocityNodeTestAccessor::publish_thrust(node);
     }
-    // NB: publish_counter økes FØR sjekken i produksjonskoden, så det er
-    // ingen garantert øvre grense på telleren i seg selv med mindre den
-    // resettes et sted - bekreft faktisk oppførsel her når testen kjøres,
-    // og juster forventningen deretter (kommentar, ikke placeholder-tall).
-}
+    const auto& thrust = VelocityNodeTestAccessor::get_thrust_out(node);
+    ASSERT_DOUBLE_EQ(thrust.wrench.force.x, 0.0);
 
+    // From call 100 the guard returns early, so a new reference has no effect
+    auto guidance = std::make_shared<vortex_msgs::msg::LOSGuidance>();
+    guidance->surge = 0.5;
+    VelocityNodeTestAccessor::guidance_callback(node, guidance);
+    for (int i = 0; i < 50; ++i) {
+        VelocityNodeTestAccessor::publish_thrust(node);
+    }
+    EXPECT_DOUBLE_EQ(thrust.wrench.force.x, 0.0);
+
+    // New odometry clears the guard and thrust is calculated again
+    auto odom = std::make_shared<nav_msgs::msg::Odometry>();
+    odom->pose.pose.orientation.w = 1.0;
+    VelocityNodeTestAccessor::odometry_callback(node, odom);
+    VelocityNodeTestAccessor::publish_thrust(node);
+    EXPECT_GT(thrust.wrench.force.x, 0.0);
+}

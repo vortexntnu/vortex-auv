@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include <limits>
 #include "velocity_controller/control_manager.hpp"
 #include "velocity_controller/utilities.hpp"
 #include "velocity_controller/tests/controller_test_accessor.hpp"
@@ -209,4 +210,92 @@ TEST(ControlManagerTest, ResetControllersDelegatesToActiveController) {
     cm.get_output(guidance, state);  // bygger opp integral i surge-PID
 
     EXPECT_NO_THROW(cm.reset_controller(1));  // skal resette kun surge, ikke krasje
+}
+
+// ---------- Fallback from LQR to PID ----------
+
+class ControlManagerFallbackTest : public ::testing::Test {
+protected:
+    // R must be invertible, so a zero input cost makes the solver fail
+    static LQR_params make_unsolvable_lqr_params() {
+        LQR_params p = make_valid_lqr_params();
+        p.R.setZero();
+        return p;
+    }
+
+    static control_manager make_manager(const LQR_params& lqr_params, bool fallback) {
+        control_manager_params p = make_manager_params(2, false);
+        p.fallback = fallback;
+        control_manager cm(p);
+        cm.initialize_3DOF_controller(make_valid_pid3dof_params());
+        cm.initialize_LQR_controller(lqr_params);
+        return cm;
+    }
+
+    // The output a pure PID manager gives for the same input
+    void expect_same_as_pid(control_manager& cm, int steps) {
+        control_manager pid(make_manager_params(1, false));
+        pid.initialize_3DOF_controller(make_valid_pid3dof_params());
+        for (int i = 0; i < steps; i++) {
+            auto actual = cm.get_output(guidance, state);
+            auto expected = pid.get_output(guidance, state);
+            EXPECT_NE(actual.wrench.force.x, 0.0);
+            EXPECT_DOUBLE_EQ(actual.wrench.force.x, expected.wrench.force.x);
+            EXPECT_DOUBLE_EQ(actual.wrench.torque.y, expected.wrench.torque.y);
+            EXPECT_DOUBLE_EQ(actual.wrench.torque.z, expected.wrench.torque.z);
+        }
+    }
+
+    Guidance_data guidance{0.05, 0.1, 0.1};
+    State state{};
+};
+
+TEST_F(ControlManagerFallbackTest, SolverFailureSwitchesToPID) {
+    auto cm = make_manager(make_unsolvable_lqr_params(), true);
+    ASSERT_TRUE(cm.get_validity());  // LQR is only invalid after the solver has run
+    expect_same_as_pid(cm, 3);
+    EXPECT_TRUE(cm.get_validity());  // PID is now the active controller
+}
+
+TEST_F(ControlManagerFallbackTest, FailureDuringOperationSwitchesToPID) {
+    auto cm = make_manager(make_valid_lqr_params(), true);
+    cm.get_output(guidance, state);
+    ASSERT_TRUE(cm.get_validity());
+
+    // Sway is used in the LQR linearization, but not by the PID
+    state.sway = std::numeric_limits<double>::quiet_NaN();
+    expect_same_as_pid(cm, 3);
+
+    // The switch is permanent, also after the state is valid again
+    state.sway = 0.0;
+    cm.reset_controllers();
+    expect_same_as_pid(cm, 3);
+}
+
+TEST_F(ControlManagerFallbackTest, InvalidLQRParametersSwitchToPID) {
+    auto cm = make_manager(make_valid_lqr_params(/*interval=*/0.0), true);
+    ASSERT_FALSE(cm.get_validity());
+    expect_same_as_pid(cm, 3);
+    EXPECT_TRUE(cm.get_validity());
+}
+
+TEST_F(ControlManagerFallbackTest, FallbackDisabledGivesZeroThrust) {
+    auto cm = make_manager(make_unsolvable_lqr_params(), false);
+    auto wrench = cm.get_output(guidance, state);
+    EXPECT_FALSE(cm.get_validity());
+    EXPECT_DOUBLE_EQ(wrench.wrench.force.x, 0.0);
+    EXPECT_DOUBLE_EQ(wrench.wrench.torque.y, 0.0);
+    EXPECT_DOUBLE_EQ(wrench.wrench.torque.z, 0.0);
+}
+
+TEST_F(ControlManagerFallbackTest, HealthyLQRDoesNotSwitch) {
+    auto cm = make_manager(make_valid_lqr_params(), true);
+    LQRController lqr(make_valid_lqr_params(), make_dummy_controller_params());
+    // At zero attitude the body-frame errors equal the references
+    State error(guidance.surge, guidance.pitch, guidance.yaw);
+    auto expected = lqr.calculate_thrust(state, error);
+    auto actual = cm.get_output(guidance, state);
+    ASSERT_TRUE(lqr.get_validity());
+    EXPECT_NE(actual.wrench.force.x, 0.0);
+    EXPECT_NEAR(actual.wrench.force.x, expected.wrench.force.x, 1e-9);
 }

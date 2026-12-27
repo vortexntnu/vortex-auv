@@ -1,6 +1,7 @@
 
 #include <gtest/gtest.h>
 #include <velocity_controller/lib/LQR_setup.hpp>
+#include "velocity_controller/tests/controller_test_accessor.hpp"
 #include "velocity_controller/utilities.hpp"
 #include <Eigen/Dense>
 
@@ -14,6 +15,10 @@ public:
                                                   const State& error_state,
                                                   const State& state) {
         return c.update_error(error_state, state);
+    }
+    // Integral errors for surge, pitch and yaw
+    static Eigen::Vector3d get_integrals(const LQRController& c) {
+        return {c.integral_error_surge, c.integral_error_pitch, c.integral_error_yaw};
     }
 };
 
@@ -83,34 +88,75 @@ TEST_F(LQRValidityTest, ZeroOrNegativeIntervalIsInvalid) {
     EXPECT_FALSE(lqr.get_validity());
 }
 
-// ---------- reset_controller: selektiv nullstilling ----------
+// ---------- Integral action, anti-windup and reset ----------
 
-class LQRResetTest : public ::testing::Test {
+class LQRIntegralTest : public ::testing::Test {
 protected:
+    static constexpr double dt = 0.01;
     controller_params cp = make_dummy_controller_params();
-    LQR_params params = make_valid_lqr_params();
-    LQRController lqr{params, cp};
+    LQRController lqr{make_valid_lqr_params(dt), cp};
 
-    // Bygger opp integral-tilstand via update_error indirekte gjennom calculate_thrust
-    void accumulate_integral() {
-        State state{};
-        State error{};
-        error.surge = 1.0; error.pitch = 1.0; error.yaw = 1.0;
-        lqr.calculate_thrust(state, error);
+    geometry_msgs::msg::WrenchStamped run(const State& error, int steps) {
+        geometry_msgs::msg::WrenchStamped wrench;
+        for (int i = 0; i < steps; i++) {
+            wrench = lqr.calculate_thrust(State{}, error);
+        }
+        return wrench;
+    }
+
+    void expect_integrals(double surge, double pitch, double yaw) {
+        Eigen::Vector3d integrals = LQRTestAccessor::get_integrals(lqr);
+        EXPECT_NEAR(integrals[0], surge, 1e-9);
+        EXPECT_NEAR(integrals[1], pitch, 1e-9);
+        EXPECT_NEAR(integrals[2], yaw, 1e-9);
     }
 };
 
-TEST_F(LQRResetTest, ResetZeroClearsAllIntegrals) {
-    accumulate_integral();
-    lqr.reset_controller(0);
-    // Indirekte verifikasjon: et påfølgende kall med error=0 bør gi ~0 utslag
-    // fra I-leddene. Krever at get_output/wrench inspiseres - se calculate_thrust-testene.
+TEST_F(LQRIntegralTest, IntegralGrowsWhenNotSaturated) {
+    State error(0.05, 0.02, -0.02);
+    auto first = run(error, 1);
+    auto last = run(error, 9);
+
+    expect_integrals(10 * 0.05 * dt, 10 * 0.02 * dt, -10 * 0.02 * dt);
+    // A constant error must give a growing output
+    EXPECT_GT(last.wrench.force.x, first.wrench.force.x);
+    EXPECT_GT(last.wrench.torque.y, first.wrench.torque.y);
+    EXPECT_LT(last.wrench.torque.z, first.wrench.torque.z);
 }
 
-TEST_F(LQRResetTest, ResetOneClearsOnlySurgeIntegral) {
-    // reset_controller(1) skal kun påvirke integral_error_surge, ikke pitch/yaw
-    // NB: siden disse feltene er private, må vi verifisere indirekte via
-    // calculate_thrust-output før/etter reset - se testene under.
+TEST_F(LQRIntegralTest, IntegralDoesNotGrowWhenSaturated) {
+    run(State(1000.0, 1000.0, -1000.0), 10);
+    for (int axis : {0, 4, 5}) {
+        ASSERT_TRUE(ControllerTestAccessor::get_saturated(lqr, axis));
+    }
+    expect_integrals(0.0, 0.0, 0.0);
+}
+
+TEST_F(LQRIntegralTest, SaturatedSurgeDoesNotStopOtherIntegrals) {
+    run(State(1000.0, 0.02, 0.02), 10);
+    expect_integrals(0.0, 10 * 0.02 * dt, 10 * 0.02 * dt);
+}
+
+TEST_F(LQRIntegralTest, ResetClearsOnlySelectedIntegral) {
+    State error(0.05, 0.02, 0.02);
+    const double surge = 0.05 * dt, angle = 0.02 * dt;
+
+    run(error, 1);
+    lqr.reset_controller(1);
+    expect_integrals(0.0, angle, angle);
+
+    lqr.reset_controller(0);
+    run(error, 1);
+    lqr.reset_controller(2);
+    expect_integrals(surge, 0.0, angle);
+
+    lqr.reset_controller(0);
+    run(error, 1);
+    lqr.reset_controller(3);
+    expect_integrals(surge, angle, 0.0);
+
+    lqr.reset_controller(0);
+    expect_integrals(0.0, 0.0, 0.0);
 }
 
 // ---------- linearize(): fanger opp setZero()-bugen ----------

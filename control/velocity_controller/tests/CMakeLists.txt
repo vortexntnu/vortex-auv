@@ -1,7 +1,6 @@
 cmake_minimum_required(VERSION 3.8)
 include(GoogleTest)
 find_package(ament_cmake_gtest REQUIRED)
-find_package(yaml-cpp REQUIRED)
 
 # ---------- Felles include-directories, brukt av alle gtest-targets ----------
 set(TEST_INCLUDE_DIRS
@@ -32,20 +31,19 @@ add_velocity_controller_test(PID_test test_PID.cpp)
 
 # ================= LQR_setup =================
 add_velocity_controller_test(LQR_test test_LQR.cpp)
-target_compile_definitions(LQR_test PRIVATE
-    YAML_PATH="${PROJECT_SOURCE_DIR}/config/parameters.yaml")
-target_link_libraries(LQR_test yaml-cpp)
 
 # ================= PID_3DOF =================
 add_velocity_controller_test(PID_3DOF_test test_3DOF_PID.cpp)
 
 # ================= control_manager =================
 add_velocity_controller_test(control_manager_test test_control_manager.cpp)
-target_compile_definitions(control_manager_test PRIVATE
-    YAML_PATH="${PROJECT_SOURCE_DIR}/config/parameters.yaml")
 
 # ================= utilities =================
 add_velocity_controller_test(utilities_test test_utilities.cpp)
+
+# ================= Velocity_node =================
+add_velocity_controller_test(velocity_node_test velocity_node_test_accessor.cpp)
+ament_target_dependencies(velocity_node_test rclcpp_lifecycle lifecycle_msgs)
 
 # ================= System test (eksisterende, uendret) =================
 add_executable(test_vc_node
