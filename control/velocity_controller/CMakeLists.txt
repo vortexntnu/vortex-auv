@@ -22,7 +22,7 @@ find_package(geometry_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(ct_optcon REQUIRED)
 find_package(ct_core REQUIRED)
-find_package(casadi REQUIRED)
+find_package(spdlog REQUIRED)
 find_package(thrust_allocator_auv REQUIRED)
 find_package(vortex_utils_ros REQUIRED)
 
@@ -60,7 +60,7 @@ target_include_directories(${LIB_NAME} PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../../motion/thrust_allocator_auv/include>
   $<INSTALL_INTERFACE:include>
 )
-target_link_libraries(${LIB_NAME} Eigen3::Eigen casadi::casadi ct_optcon ct_core)
+target_link_libraries(${LIB_NAME} Eigen3::Eigen spdlog::spdlog ct_optcon ct_core)
 install(TARGETS
   ${LIB_NAME}
   ARCHIVE DESTINATION lib

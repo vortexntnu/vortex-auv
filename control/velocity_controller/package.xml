@@ -20,9 +20,14 @@
   <depend>thrust_allocator_auv</depend>
   <depend>lifecycle_msgs</depend>
   <depend>auv_setup</depend>
-  <depend>ct_optcon</depend>  
   <depend>ct_core</depend>
+  <depend>ct_optcon</depend>
+  <depend>vortex_utils_ros</depend>
+  <depend>eigen</depend>
+  <depend>spdlog</depend>
 
+
+  <test_depend>launch_testing_ament_cmake</test_depend>
   <test_depend>ament_cmake_gtest</test_depend>
   <test_depend>ament_lint_auto</test_depend>
   <test_depend>ament_lint_common</test_depend>
