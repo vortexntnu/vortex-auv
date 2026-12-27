@@ -34,21 +34,33 @@ geometry_msgs::msg::WrenchStamped control_manager::get_output(Guidance_data guid
     error_state_body.surge = guidance_values.surge - current_state.surge;
     error_state_body.pitch = -ref_in_body.thetat;
     error_state_body.yaw = -ref_in_body.psit;
+    error_state_body.pitch_rate=-current_state.pitch_rate;
+    error_state_body.yaw_rate=-current_state.yaw_rate;
+    error_state_body.roll_rate=-current_state.roll_rate;
 
     if (params_.anti_overshoot) {
         if (abs(error_state_body.yaw) < std::numbers::pi / 2 ||
             abs(error_state_body.pitch) < std::numbers::pi / 2) {
             error_state_body.surge =
-                guidance_values.surge * cos(error_state_body.yaw) * cos(error_state_body.pitch);
+                error_state_body.surge * cos(error_state_body.yaw) * cos(error_state_body.pitch);
         }
     }
     switch (params_.control_type) {
         case 1:
             if (!controller_3DOF) throw std::runtime_error("PID_3DOF controller not initialized");
             return controller_3DOF->calculate_thrust(current_state, error_state_body);
-        case 2:
+        case 2: {
             if (!controller_LQR) throw std::runtime_error("LQR controller not initialized");
-            return controller_LQR->calculate_thrust(current_state, error_state_body);
+            auto wrench = controller_LQR->calculate_thrust(current_state, error_state_body);
+            if (controller_LQR->get_validity() || !params_.fallback || !controller_3DOF) {
+                return wrench;
+            }
+            RCLCPP_ERROR(rclcpp::get_logger("control_manager"),
+                         "LQR controller failed, falling back to PID");
+            switch_controller(1);
+            controller_3DOF->reset_controller();
+            return controller_3DOF->calculate_thrust(current_state, error_state_body);
+        }
         default:
             return geometry_msgs::msg::WrenchStamped();
     }
