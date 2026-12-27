@@ -37,4 +37,7 @@ sudo apt-get install -y \
 # Install casadi using CasADi install script
 "$SCRIPT_DIR/install_casadi.sh"
 
+# Install ct_core and ct_optcon, required by velocity_controller
+"$SCRIPT_DIR/install_control_toolbox.sh"
+
 echo "Done installing additional dependencies."
